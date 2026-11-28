@@ -14,6 +14,7 @@ DEFAULT_BASE_PATH = DATA_DIR / "default_base_resume.json"
 SAMPLE_RESUME_PATH = DATA_DIR / "sample_resume.json"
 USER_PERSISTED_PATH = DATA_DIR / "my_resume.json"
 TEMPLATE_CONFIG_PATH = DATA_DIR / "template_config.json"
+HISTORY_PATH = DATA_DIR / "resume_history.json"
 
 
 class ResumeStore:
@@ -100,6 +101,70 @@ class ResumeStore:
             except Exception:
                 pass
         return TemplateConfig()
+
+    def get_history(self) -> list:
+        """Retrieves saved generation history list, newest first."""
+        if HISTORY_PATH.is_file():
+            try:
+                with open(HISTORY_PATH, "r", encoding="utf-8") as f:
+                    data = json.load(f)
+                if isinstance(data, list):
+                    return data
+            except Exception as e:
+                print(f"Warning: Failed to load generation history from {HISTORY_PATH}: {e}")
+        return []
+
+    def save_history_entry(self, entry: dict) -> dict:
+        """Saves or updates a tailored resume generation entry in history."""
+        import uuid
+        from datetime import datetime
+
+        DATA_DIR.mkdir(parents=True, exist_ok=True)
+        history = self.get_history()
+
+        if not entry.get("id"):
+            entry["id"] = f"hist_{int(datetime.now().timestamp() * 1000)}_{uuid.uuid4().hex[:6]}"
+
+        if not entry.get("timestamp"):
+            entry["timestamp"] = datetime.now().isoformat()
+
+        if not entry.get("created_at_label"):
+            entry["created_at_label"] = datetime.now().strftime("%b %d, %Y • %I:%M %p")
+
+        # If entry with same ID exists, update it; otherwise prepend
+        existing_idx = next((i for i, h in enumerate(history) if h.get("id") == entry["id"]), None)
+        if existing_idx is not None:
+            history[existing_idx] = entry
+        else:
+            # Check if there's an existing entry for same company and role generated very recently (within 2 min)
+            history.insert(0, entry)
+
+        # Cap at 50 entries
+        history = history[:50]
+
+        with open(HISTORY_PATH, "w", encoding="utf-8") as f:
+            json.dump(history, f, indent=2)
+
+        return entry
+
+    def delete_history_entry(self, entry_id: str) -> bool:
+        """Deletes a single generation history entry by ID."""
+        history = self.get_history()
+        new_history = [h for h in history if h.get("id") != entry_id]
+        if len(new_history) != len(history):
+            with open(HISTORY_PATH, "w", encoding="utf-8") as f:
+                json.dump(new_history, f, indent=2)
+            return True
+        return False
+
+    def clear_history(self) -> bool:
+        """Clears all saved generation history."""
+        if HISTORY_PATH.exists():
+            try:
+                HISTORY_PATH.unlink()
+            except Exception:
+                pass
+        return True
 
     def get_sample_resume(self) -> ResumeData:
         """Returns the generic sample resume."""

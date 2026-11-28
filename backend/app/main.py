@@ -296,6 +296,48 @@ async def app(scope, receive, send):
         await send({"type": "http.response.body", "body": body})
         return
 
+    # Route: GET /api/history (Retrieves generation history list)
+    if path == "/api/history" and method == "GET":
+        items = resume_store.get_history()
+        status, headers, body = send_json({"history": items, "total": len(items)})
+        await send({"type": "http.response.start", "status": status, "headers": headers})
+        await send({"type": "http.response.body", "body": body})
+        return
+
+    # Route: POST /api/history (Saves generation history item)
+    if path == "/api/history" and method == "POST":
+        raw = await read_body(receive)
+        data = json.loads(raw.decode("utf-8")) if raw else {}
+        saved = resume_store.save_history_entry(data)
+        status, headers, body = send_json({"success": True, "entry": saved})
+        await send({"type": "http.response.start", "status": status, "headers": headers})
+        await send({"type": "http.response.body", "body": body})
+        return
+
+    # Route: DELETE /api/history (Deletes one item or clears history)
+    if path.startswith("/api/history") and method == "DELETE":
+        query_str = scope.get("query_string", b"").decode("utf-8")
+        import urllib.parse
+        params = urllib.parse.parse_qs(query_str)
+        entry_id = params.get("id", [None])[0]
+        if not entry_id:
+            raw = await read_body(receive)
+            if raw:
+                try:
+                    data = json.loads(raw.decode("utf-8"))
+                    entry_id = data.get("id")
+                except Exception:
+                    pass
+        if entry_id:
+            success = resume_store.delete_history_entry(entry_id)
+            status, headers, body = send_json({"success": success, "deleted_id": entry_id})
+        else:
+            success = resume_store.clear_history()
+            status, headers, body = send_json({"success": success, "cleared": True})
+        await send({"type": "http.response.start", "status": status, "headers": headers})
+        await send({"type": "http.response.body", "body": body})
+        return
+
     # Route: POST /api/generate/stream (Server-Sent Events)
     if path == "/api/generate/stream" and method == "POST":
         raw = await read_body(receive)

@@ -8,6 +8,7 @@ import { ResumePreviewComponent } from './components/resume-preview/resume-previ
 import { BaseResumeModalComponent } from './components/base-resume-modal/base-resume-modal.component';
 import { SettingsDrawerComponent } from './components/settings-drawer/settings-drawer.component';
 import { TemplateConfigModalComponent } from './components/template-config-modal/template-config-modal.component';
+import { HistoryModalComponent } from './components/history-modal/history-modal.component';
 
 @Component({
   selector: 'app-root',
@@ -21,6 +22,7 @@ import { TemplateConfigModalComponent } from './components/template-config-modal
     BaseResumeModalComponent,
     SettingsDrawerComponent,
     TemplateConfigModalComponent,
+    HistoryModalComponent,
   ],
   templateUrl: './app.html',
   styleUrl: './app.scss',

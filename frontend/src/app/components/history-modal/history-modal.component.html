@@ -1,0 +1,285 @@
+<app-modal
+  [isOpen]="isOpen()"
+  title="Generation History & Company Versions"
+  maxWidth="max-w-4xl"
+  (close)="close()"
+>
+  <span modal-header-icon class="text-xl">🕒</span>
+
+  <div class="space-y-4 max-h-[76vh] flex flex-col">
+    <!-- Context Header & Description -->
+    <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 p-3 bg-sky-50/80 border border-sky-100 rounded-xl text-xs text-sky-900 shrink-0">
+      <div>
+        <span class="font-bold">Company-Tracked Saved Versions:</span>
+        <p class="text-sky-700 mt-0.5">
+          Access and download previously tailored resumes, CVs, and cover letters instantly without rerunning generation.
+        </p>
+      </div>
+      @if (historyList().length > 0) {
+        <button
+          type="button"
+          class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg border border-red-200 bg-red-50 hover:bg-red-100 text-red-700 text-xs font-semibold self-start sm:self-auto transition-colors"
+          (click)="clearAll()"
+          title="Clear all saved history"
+          data-testid="clear-all-history-btn"
+        >
+          <span>🗑️</span>
+          <span>Clear All</span>
+        </button>
+      }
+    </div>
+
+    <!-- Search and Filter Bar -->
+    <div class="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3 shrink-0">
+      <!-- Search Input -->
+      <div class="relative flex-1">
+        <span class="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none text-slate-400 text-sm">
+          🔍
+        </span>
+        <input
+          type="text"
+          class="w-full pl-9 pr-8 py-2 text-xs bg-white border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-sky-500/20 focus:border-sky-500 text-slate-800 placeholder-slate-400 shadow-sm"
+          placeholder="Filter by company name, role, or keywords..."
+          [ngModel]="searchQuery()"
+          (ngModelChange)="searchQuery.set($event)"
+          data-testid="history-search-input"
+        />
+        @if (searchQuery()) {
+          <button
+            type="button"
+            class="absolute inset-y-0 right-0 pr-2.5 flex items-center text-slate-400 hover:text-slate-600 text-xs"
+            (click)="searchQuery.set('')"
+          >
+            ✕
+          </button>
+        }
+      </div>
+
+      <!-- Filter Tabs -->
+      <div class="inline-flex rounded-xl bg-slate-100 p-1 border border-slate-200 text-xs font-semibold shrink-0">
+        <button
+          type="button"
+          class="px-3 py-1 rounded-lg transition-all"
+          [ngClass]="filterType() === 'all' ? 'bg-white text-slate-900 shadow-sm' : 'text-slate-500 hover:text-slate-800'"
+          (click)="filterType.set('all')"
+        >
+          All ({{ historyList().length }})
+        </button>
+        <button
+          type="button"
+          class="px-3 py-1 rounded-lg transition-all"
+          [ngClass]="filterType() === 'resume' ? 'bg-white text-sky-800 shadow-sm' : 'text-slate-500 hover:text-slate-800'"
+          (click)="filterType.set('resume')"
+        >
+          Resumes ({{ resumeCount() }})
+        </button>
+        <button
+          type="button"
+          class="px-3 py-1 rounded-lg transition-all"
+          [ngClass]="filterType() === 'cv' ? 'bg-white text-purple-800 shadow-sm' : 'text-slate-500 hover:text-slate-800'"
+          (click)="filterType.set('cv')"
+        >
+          CVs ({{ cvCount() }})
+        </button>
+      </div>
+    </div>
+
+    <!-- Active Note Preview Modal Overlay (If Viewing Cover Letter) -->
+    @if (activeNotePreview(); as notePreview) {
+      <div class="p-4 bg-slate-50 border border-slate-300 rounded-xl space-y-3 shrink-0 animate-fade-in shadow-inner">
+        <div class="flex items-center justify-between border-b border-slate-200 pb-2">
+          <div class="flex items-center gap-2">
+            <span class="text-base">✉️</span>
+            <div>
+              <h4 class="text-xs font-bold text-slate-900">Cover Letter • {{ notePreview.company }}</h4>
+              <p class="text-[11px] text-slate-500">{{ notePreview.role }}</p>
+            </div>
+          </div>
+          <div class="flex items-center gap-2">
+            <button
+              type="button"
+              class="px-2.5 py-1 text-xs font-semibold bg-sky-600 hover:bg-sky-700 text-white rounded-lg shadow-sm transition-colors"
+              (click)="downloadActiveNotePreview($event)"
+            >
+              📥 Download PDF
+            </button>
+            <button
+              type="button"
+              class="text-slate-400 hover:text-slate-600 text-sm px-1.5 py-0.5 rounded"
+              (click)="closeNotePreview()"
+            >
+              ✕
+            </button>
+          </div>
+        </div>
+        <div class="max-h-48 overflow-y-auto text-xs text-slate-700 whitespace-pre-wrap leading-relaxed font-sans bg-white p-3 rounded-lg border border-slate-200">
+          {{ notePreview.note }}
+        </div>
+      </div>
+    }
+
+    <!-- History List Items -->
+    <div class="overflow-y-auto flex-1 space-y-3 pr-1" data-testid="history-list-container">
+      @if (filteredHistory().length === 0) {
+        <div class="py-12 flex flex-col items-center justify-center text-center px-4 bg-slate-50/50 rounded-xl border border-slate-200 border-dashed">
+          <div class="w-12 h-12 rounded-full bg-slate-100 flex items-center justify-center text-2xl text-slate-400 mb-3">
+            🕒
+          </div>
+          <h4 class="text-sm font-bold text-slate-700 mb-1">
+            @if (searchQuery()) {
+              No records match "{{ searchQuery() }}"
+            } @else {
+              No Saved History Yet
+            }
+          </h4>
+          <p class="text-xs text-slate-400 max-w-sm">
+            @if (searchQuery()) {
+              Try adjusting your search terms or filter mode to find saved generations.
+            } @else {
+              When you generate tailored resumes or CVs for specific jobs, they are automatically preserved here by company name for instant retrieval.
+            }
+          </p>
+        </div>
+      } @else {
+        @for (item of filteredHistory(); track item.id) {
+          <div
+            class="p-4 bg-white border border-slate-200 hover:border-sky-300 hover:shadow-md rounded-xl transition-all duration-150 flex flex-col md:flex-row md:items-center justify-between gap-4 cursor-pointer group"
+            (click)="loadAndPreview(item)"
+            data-testid="history-card"
+          >
+            <!-- Left Info Block -->
+            <div class="flex-1 min-w-0 space-y-1.5">
+              <div class="flex flex-wrap items-center gap-2">
+                <!-- Company Name -->
+                <span class="text-sm font-bold text-slate-900 group-hover:text-sky-700 transition-colors" data-testid="history-company-name">
+                  🏢 {{ item.company || 'Unspecified Company' }}
+                </span>
+
+                <!-- Document Type Badge -->
+                @if (item.document_type === 'cv') {
+                  <span class="px-2 py-0.5 rounded-full bg-purple-100 text-purple-800 text-[10px] font-bold uppercase tracking-wider border border-purple-200">
+                    CV
+                  </span>
+                } @else {
+                  <span class="px-2 py-0.5 rounded-full bg-sky-100 text-sky-800 text-[10px] font-bold uppercase tracking-wider border border-sky-200">
+                    Resume
+                  </span>
+                }
+
+                <!-- Match Score Badge -->
+                @if (item.match_score !== undefined) {
+                  <span
+                    class="px-2 py-0.5 rounded-full text-[10px] font-bold border"
+                    [ngClass]="{
+                      'bg-emerald-50 text-emerald-700 border-emerald-200': item.match_score >= 80,
+                      'bg-amber-50 text-amber-700 border-amber-200': item.match_score >= 60 && item.match_score < 80,
+                      'bg-rose-50 text-rose-700 border-rose-200': item.match_score < 60
+                    }"
+                  >
+                    🎯 {{ item.match_score }}% Match
+                  </span>
+                }
+
+                <!-- Cover Letter Badge -->
+                @if (item.hiring_note) {
+                  <span class="px-2 py-0.5 rounded-full bg-blue-50 text-blue-700 text-[10px] font-bold border border-blue-200 flex items-center gap-1">
+                    ✉️ Cover Letter
+                  </span>
+                }
+              </div>
+
+              <!-- Role & Metadata -->
+              <div class="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-slate-600">
+                <span class="font-medium text-slate-800" data-testid="history-role-name">
+                  💼 {{ item.role || item.resume?.target_role || 'Target Role' }}
+                </span>
+                <span class="text-slate-300">•</span>
+                <span class="text-slate-500 text-[11px]">
+                  🎨 {{ item.template_id || 'modern' }}
+                </span>
+                <span class="text-slate-300">•</span>
+                <span class="text-slate-400 text-[11px]" title="{{ item.timestamp }}">
+                  📅 {{ item.created_at_label || 'Recently' }}
+                </span>
+              </div>
+
+              <!-- Quick Candidate Summary Snippet -->
+              @if (item.resume?.summary) {
+                <p class="text-[11px] text-slate-500 line-clamp-1 italic pr-2">
+                  "{{ item.resume.summary }}"
+                </p>
+              }
+            </div>
+
+            <!-- Right Actions Block -->
+            <div class="flex items-center gap-2 shrink-0 pt-2 md:pt-0 border-t md:border-t-0 border-slate-100">
+              <!-- Load & Preview -->
+              <button
+                type="button"
+                class="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg border border-slate-200 bg-slate-50 hover:bg-slate-100 text-slate-700 text-xs font-semibold shadow-sm transition-all"
+                (click)="loadAndPreview(item)"
+                title="Load into workspace and view"
+                data-testid="history-load-btn"
+              >
+                <span>👁️</span>
+                <span>Load</span>
+              </button>
+
+              <!-- Download PDF -->
+              <button
+                type="button"
+                class="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-sky-600 hover:bg-sky-700 text-white text-xs font-semibold shadow-sm transition-all"
+                (click)="downloadPdf(item, $event)"
+                title="Direct PDF download as {{ item.resume?.name || 'Resume' }}-{{ item.company }}.pdf"
+                data-testid="history-download-pdf-btn"
+              >
+                <span>📥</span>
+                <span>PDF</span>
+              </button>
+
+              <!-- Cover Letter Actions (if present) -->
+              @if (item.hiring_note) {
+                <button
+                  type="button"
+                  class="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-blue-200 bg-blue-50 hover:bg-blue-100 text-blue-700 text-xs font-semibold shadow-sm transition-all"
+                  (click)="previewCoverLetter(item, $event)"
+                  title="View Cover Letter"
+                  data-testid="history-preview-note-btn"
+                >
+                  <span>✉️</span>
+                  <span>Letter</span>
+                </button>
+              }
+
+              <!-- Delete Single Entry -->
+              <button
+                type="button"
+                class="p-1.5 rounded-lg text-slate-400 hover:text-red-600 hover:bg-red-50 transition-colors"
+                (click)="deleteItem(item, $event)"
+                title="Delete from history"
+                data-testid="history-delete-item-btn"
+              >
+                <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                  <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" />
+                </svg>
+              </button>
+            </div>
+          </div>
+        }
+      }
+    </div>
+  </div>
+
+  <div modal-footer class="w-full flex items-center justify-between text-xs text-slate-500">
+    <div>
+      Showing <strong class="text-slate-800">{{ filteredHistory().length }}</strong> of {{ historyList().length }} saved versions
+    </div>
+    <button
+      type="button"
+      class="px-4 py-1.5 rounded-lg border border-slate-300 bg-white hover:bg-slate-50 text-slate-700 font-semibold transition-colors"
+      (click)="close()"
+    >
+      Close
+    </button>
+  </div>
+</app-modal>

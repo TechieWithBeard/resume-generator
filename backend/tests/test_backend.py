@@ -828,6 +828,59 @@ Strong computer science fundamentals: data structures, algorithms, design patter
         self.assertIn("Education", html)
         self.assertIn(base.education[0].institution, html)
 
+    def test_generation_history_persistence(self):
+        """Tests saving, querying, and deleting generation history entries."""
+        # Clean baseline
+        resume_store.clear_history()
+        self.assertEqual(len(resume_store.get_history()), 0)
+
+        # Save an entry
+        entry = {
+            "company": "Capgemini Engineering",
+            "role": "Senior Frontend Angular Engineer",
+            "document_type": "resume",
+            "template_id": "modern",
+            "match_score": 94,
+            "resume": self.sample_base.model_dump(),
+            "html": "<html><body><h1>Vishnu Thankappan</h1></body></html>",
+            "hiring_note": "Dear Hiring Team at Capgemini...",
+        }
+        saved = resume_store.save_history_entry(entry)
+        self.assertIsNotNone(saved.get("id"))
+        self.assertEqual(saved["company"], "Capgemini Engineering")
+
+        # Query history
+        hist = resume_store.get_history()
+        self.assertEqual(len(hist), 1)
+        self.assertEqual(hist[0]["company"], "Capgemini Engineering")
+        self.assertEqual(hist[0]["role"], "Senior Frontend Angular Engineer")
+
+        # Save second entry
+        entry2 = {
+            "company": "Google",
+            "role": "Staff Frontend Engineer",
+            "document_type": "cv",
+            "template_id": "executive",
+            "match_score": 96,
+            "resume": self.sample_base.model_dump(),
+        }
+        saved2 = resume_store.save_history_entry(entry2)
+        hist2 = resume_store.get_history()
+        self.assertEqual(len(hist2), 2)
+        # Newest entry is first
+        self.assertEqual(hist2[0]["company"], "Google")
+
+        # Delete single entry
+        deleted = resume_store.delete_history_entry(saved["id"])
+        self.assertTrue(deleted)
+        hist_after_del = resume_store.get_history()
+        self.assertEqual(len(hist_after_del), 1)
+        self.assertEqual(hist_after_del[0]["company"], "Google")
+
+        # Clear all
+        resume_store.clear_history()
+        self.assertEqual(len(resume_store.get_history()), 0)
+
 
 if __name__ == "__main__":
     unittest.main()

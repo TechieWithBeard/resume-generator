@@ -1,4 +1,4 @@
-import { Component, inject } from '@angular/core';
+import { Component, computed, inject } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { ResumeGeneratorService } from '../../services/resume-generator.service';
 import { BadgeComponent } from '../../shared/components/badge/badge.component';
@@ -15,6 +15,7 @@ export class HeaderComponent {
 
   readonly activeResume = this.resumeService.activeResume;
   readonly llmConfig = this.resumeService.llmConfig;
+  readonly historyCount = computed(() => this.resumeService.generationHistory().length);
 
   openBaseResumeModal(): void {
     this.resumeService.showBaseResumeModal.set(true);
@@ -22,5 +23,9 @@ export class HeaderComponent {
 
   openSettingsDrawer(): void {
     this.resumeService.showSettingsDrawer.set(true);
+  }
+
+  openHistoryModal(): void {
+    this.resumeService.showHistoryModal.set(true);
   }
 }

@@ -16,6 +16,23 @@
 
     <!-- Header Actions -->
     <div class="flex items-center gap-3">
+      <!-- History Button -->
+      <button
+        type="button"
+        class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-sky-200 bg-sky-50 hover:bg-sky-100/90 text-sky-800 text-xs font-semibold transition-all duration-150 shadow-sm"
+        (click)="openHistoryModal()"
+        title="View generated company history & saved versions"
+        data-testid="history-modal-btn"
+      >
+        <span class="text-sky-600">🕒</span>
+        <span class="font-semibold text-sky-950">History</span>
+        @if (historyCount() > 0) {
+          <span class="px-1.5 py-0.5 rounded-full bg-sky-600 text-white text-[10px] font-bold" data-testid="history-badge-count">
+            {{ historyCount() }}
+          </span>
+        }
+      </button>
+
       <!-- Ground Truth Button -->
       <button
         type="button"

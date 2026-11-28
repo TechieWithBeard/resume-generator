@@ -151,3 +151,17 @@ export interface TemplateConfig {
   show_education: boolean;
   custom_css?: string;
 }
+
+export interface GenerationHistoryItem {
+  id: string;
+  timestamp: string;
+  created_at_label: string;
+  company: string;
+  role: string;
+  document_type: 'resume' | 'cv';
+  template_id: string;
+  match_score?: number;
+  resume: ResumeData;
+  html?: string;
+  hiring_note?: string;
+}

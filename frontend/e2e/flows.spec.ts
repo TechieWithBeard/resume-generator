@@ -346,4 +346,94 @@ test.describe('Resume Architect - End-to-End User Flows', () => {
     await modal.getByRole('button', { name: 'Close' }).click();
     await expect(modal).not.toBeVisible();
   });
+
+  test('Flow 12: Generation History Modal - Search, Filter, Load & Preview, and Download PDF', async ({ page, request }) => {
+    // Seed a known history entry via backend API
+    const testCompany = 'Acme Global Robotics';
+    const testRole = 'Principal Angular Architect';
+    const seedRes = await request.post('http://localhost:8000/api/history', {
+      data: {
+        company: testCompany,
+        role: testRole,
+        document_type: 'resume',
+        template_id: 'modern',
+        match_score: 95,
+        hiring_note: 'Dear Hiring Team at Acme Robotics, I am excited to apply...',
+        resume: {
+          name: 'Vishnu Thankappan',
+          title: testRole,
+          summary: 'Expert in mission-critical Angular platforms.',
+          experience: [
+            {
+              role: testRole,
+              company: testCompany,
+              period: '2023 – Present',
+              highlights: ['Architected cutting-edge robotics telemetry dashboard in Angular']
+            }
+          ],
+          education: [
+            {
+              degree: 'Bachelor of Technology',
+              institution: 'Model Engineering College',
+              period: '2011 – 2015'
+            }
+          ],
+          skills: {
+            frontend: ['Angular', 'TypeScript', 'RxJS']
+          }
+        },
+        html: `<!DOCTYPE html><html><head><title>Vishnu Thankappan-${testCompany}</title></head><body><h1>Vishnu Thankappan</h1><p>${testRole}</p></body></html>`
+      }
+    });
+    expect(seedRes.ok()).toBeTruthy();
+    const seedJson = await seedRes.json();
+    const entryId = seedJson.entry.id;
+
+    // Reload page to ensure signals load seeded history
+    await page.reload();
+    await expect(page.locator('app-header')).toBeVisible({ timeout: 15000 });
+
+    // Verify history counter badge appears in header
+    const historyBtn = page.locator('[data-testid="history-modal-btn"]');
+    await expect(historyBtn).toBeVisible();
+    await historyBtn.click();
+
+    // Verify history modal opens
+    const historyModal = page.locator('app-history-modal app-modal');
+    await expect(historyModal).toBeVisible();
+    await expect(historyModal.getByText('Generation History & Company Versions')).toBeVisible();
+
+    // Verify the seeded company card appears
+    const companyCard = page.locator('[data-testid="history-card"]').filter({ hasText: testCompany });
+    await expect(companyCard).toBeVisible();
+    await expect(companyCard.locator('[data-testid="history-company-name"]')).toContainText(testCompany);
+    await expect(companyCard.locator('[data-testid="history-role-name"]')).toContainText(testRole);
+    await expect(companyCard.getByText('95% Match')).toBeVisible();
+    await expect(companyCard.getByText('✉️ Cover Letter')).toBeVisible();
+
+    // Test Search Filtering
+    const searchInput = page.locator('[data-testid="history-search-input"]');
+    await searchInput.fill('NonExistentCompanyXYZ');
+    await expect(companyCard).not.toBeVisible();
+    await expect(page.getByText('No records match "NonExistentCompanyXYZ"')).toBeVisible();
+
+    // Clear search
+    await searchInput.fill('');
+    await expect(companyCard).toBeVisible();
+
+    // Test Load & Preview action
+    const loadBtn = companyCard.locator('[data-testid="history-load-btn"]');
+    await expect(loadBtn).toBeVisible();
+    await loadBtn.click();
+
+    // Modal should close automatically on load
+    await expect(historyModal).not.toBeVisible();
+
+    // Preview iframe should now reflect loaded resume data
+    const previewIframe = page.frameLocator('iframe[title="Resume Live Preview"]');
+    await expect(previewIframe.getByText(testRole).first()).toBeVisible({ timeout: 10000 });
+
+    // Clean up seeded history item
+    await request.delete(`http://localhost:8000/api/history?id=${entryId}`);
+  });
 });

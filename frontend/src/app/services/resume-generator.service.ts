@@ -1,6 +1,7 @@
 import { Injectable, computed, signal } from '@angular/core';
 import {
   AlignmentReport,
+  GenerationHistoryItem,
   GeneratorStep,
   JobInput,
   LLMConfig,
@@ -91,7 +92,8 @@ export class ResumeGeneratorService {
   // UI Dialog Controls
   readonly showBaseResumeModal = signal<boolean>(false);
   readonly showSettingsDrawer = signal<boolean>(false);
-
+  readonly showHistoryModal = signal<boolean>(false);
+  readonly generationHistory = signal<GenerationHistoryItem[]>([]);
 
   constructor() {
     this.init();
@@ -101,6 +103,7 @@ export class ResumeGeneratorService {
     await this.loadBaseResume();
     await this.loadTemplates();
     await this.loadTemplateConfig();
+    await this.loadHistory();
   }
 
   async loadBaseResume(): Promise<void> {
@@ -607,6 +610,23 @@ export class ResumeGeneratorService {
       if (data.audit) {
         this.auditReport.set(data.audit);
       }
+
+      // Auto-save generation into History
+      const tailored = data.resume || this.tailoredResume();
+      if (tailored) {
+        const company = tailored.target_company || 'Company';
+        const role = tailored.target_role || 'Target Role';
+        const score = data.audit?.match_score || this.auditReport()?.match_score;
+        this.saveHistoryItem({
+          company,
+          role,
+          document_type: this.documentMode(),
+          template_id: this.selectedTemplate(),
+          match_score: score,
+          resume: tailored,
+          html: data.html || this.renderedHtml(),
+        }).catch((err) => console.warn('Could not auto-save generation history:', err));
+      }
     } else if (type === 'error') {
       this.streamError.set(data.error || 'Generation error occurred.');
     }
@@ -924,4 +944,248 @@ export class ResumeGeneratorService {
     }
   }
 
+  // ==========================================
+  // Generation History Management
+  // ==========================================
+
+  async loadHistory(): Promise<void> {
+    try {
+      const res = await fetch(`${this.API_BASE}/api/history`);
+      if (res.ok) {
+        const data = await res.json();
+        const items: GenerationHistoryItem[] = data.history || [];
+        this.generationHistory.set(items);
+        try {
+          localStorage.setItem('resume_generator_history', JSON.stringify(items));
+        } catch (_) {}
+        return;
+      }
+    } catch (err) {
+      console.warn('Could not load history from API, falling back to local cache.', err);
+    }
+
+    // Local fallback
+    try {
+      const cached = localStorage.getItem('resume_generator_history');
+      if (cached) {
+        this.generationHistory.set(JSON.parse(cached));
+      }
+    } catch (_) {}
+  }
+
+  async saveHistoryItem(entry: Partial<GenerationHistoryItem>): Promise<GenerationHistoryItem | null> {
+    if (!entry.company) {
+      entry.company = entry.resume?.target_company || 'Company';
+    }
+    if (!entry.role) {
+      entry.role = entry.resume?.target_role || 'Target Role';
+    }
+    if (!entry.document_type) {
+      entry.document_type = this.documentMode();
+    }
+    if (!entry.template_id) {
+      entry.template_id = this.selectedTemplate();
+    }
+
+    let savedItem: GenerationHistoryItem | null = null;
+    try {
+      const res = await fetch(`${this.API_BASE}/api/history`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(entry),
+      });
+      if (res.ok) {
+        const data = await res.json();
+        savedItem = data.entry;
+      }
+    } catch (err) {
+      console.warn('Could not save history to API, saving locally.', err);
+    }
+
+    if (!savedItem) {
+      const now = new Date();
+      savedItem = {
+        id: entry.id || `hist_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`,
+        timestamp: entry.timestamp || now.toISOString(),
+        created_at_label: entry.created_at_label || now.toLocaleDateString('en-US', {
+          month: 'short',
+          day: 'numeric',
+          year: 'numeric',
+          hour: '2-digit',
+          minute: '2-digit',
+        }),
+        company: entry.company || 'Company',
+        role: entry.role || 'Target Role',
+        document_type: entry.document_type || 'resume',
+        template_id: entry.template_id || 'modern',
+        match_score: entry.match_score,
+        resume: entry.resume || (this.tailoredResume() || this.baseResume()!),
+        html: entry.html,
+        hiring_note: entry.hiring_note,
+      };
+    }
+
+    this.generationHistory.update((existing) => {
+      const index = existing.findIndex((item) => item.id === savedItem!.id);
+      let updated: GenerationHistoryItem[];
+      if (index >= 0) {
+        updated = [...existing];
+        updated[index] = savedItem!;
+      } else {
+        const recentSameCompanyIndex = existing.findIndex(
+          (item) => item.company.toLowerCase() === savedItem!.company.toLowerCase() &&
+                    item.role.toLowerCase() === savedItem!.role.toLowerCase()
+        );
+        if (recentSameCompanyIndex >= 0) {
+          updated = [...existing];
+          updated[recentSameCompanyIndex] = savedItem!;
+        } else {
+          updated = [savedItem!, ...existing];
+        }
+      }
+      try {
+        localStorage.setItem('resume_generator_history', JSON.stringify(updated));
+      } catch (_) {}
+      return updated;
+    });
+
+    return savedItem;
+  }
+
+  async deleteHistoryItem(id: string): Promise<boolean> {
+    try {
+      await fetch(`${this.API_BASE}/api/history?id=${encodeURIComponent(id)}`, {
+        method: 'DELETE',
+      });
+    } catch (err) {
+      console.warn('API delete history failed, updating local state.', err);
+    }
+
+    this.generationHistory.update((existing) => {
+      const updated = existing.filter((item) => item.id !== id);
+      try {
+        localStorage.setItem('resume_generator_history', JSON.stringify(updated));
+      } catch (_) {}
+      return updated;
+    });
+    return true;
+  }
+
+  async clearHistory(): Promise<boolean> {
+    try {
+      await fetch(`${this.API_BASE}/api/history`, {
+        method: 'DELETE',
+      });
+    } catch (err) {
+      console.warn('API clear history failed, clearing local state.', err);
+    }
+
+    this.generationHistory.set([]);
+    try {
+      localStorage.removeItem('resume_generator_history');
+    } catch (_) {}
+    return true;
+  }
+
+  async loadHistoryItem(item: GenerationHistoryItem): Promise<void> {
+    if (item.resume) {
+      this.tailoredResume.set(item.resume);
+    }
+    if (item.template_id) {
+      this.selectedTemplate.set(item.template_id);
+    }
+    if (item.document_type) {
+      this.documentMode.set(item.document_type);
+    }
+
+    if (item.html) {
+      this.renderedHtml.set(item.html);
+    } else if (item.resume) {
+      await this.renderResume(item.resume, item.template_id || 'modern', false);
+    }
+
+    this.showHistoryModal.set(false);
+  }
+
+  async downloadHistoryItemPdf(item: GenerationHistoryItem): Promise<void> {
+    let html = item.html;
+    if (!html && item.resume) {
+      try {
+        const res = await fetch(`${this.API_BASE}/api/template/render`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            resume: item.resume,
+            template_id: item.template_id || 'modern',
+            config: this.templateConfig(),
+          }),
+        });
+        if (res.ok) {
+          const data = await res.json();
+          html = data.html;
+        }
+      } catch (err) {
+        console.warn('Failed to render HTML for history item download:', err);
+      }
+    }
+    if (!html) return;
+
+    const sanitize = (s: string) => s.replace(/[/\\?%*:|"<>]/g, '').trim();
+    const name = sanitize(item.resume?.name || 'Resume');
+    const company = sanitize(item.company || 'Company');
+    const pdfTitle = company ? `${name}-${company}` : `${name}-Resume`;
+
+    const printFrame = document.createElement('iframe');
+    printFrame.style.position = 'fixed';
+    printFrame.style.right = '0';
+    printFrame.style.bottom = '0';
+    printFrame.style.width = '0';
+    printFrame.style.height = '0';
+    printFrame.style.border = '0';
+    printFrame.setAttribute('aria-hidden', 'true');
+    document.body.appendChild(printFrame);
+
+    const frameDoc = printFrame.contentWindow?.document;
+    if (frameDoc) {
+      frameDoc.open();
+      frameDoc.write(html);
+      frameDoc.close();
+
+      if (printFrame.contentWindow) {
+        printFrame.contentWindow.document.title = pdfTitle;
+      }
+
+      const previousDocTitle = document.title;
+      document.title = pdfTitle;
+
+      setTimeout(() => {
+        try {
+          if (printFrame.contentWindow) {
+            printFrame.contentWindow.document.title = pdfTitle;
+            printFrame.contentWindow.focus();
+            printFrame.contentWindow.print();
+          }
+        } catch (err) {
+          console.error('Failed to print history item iframe:', err);
+        } finally {
+          setTimeout(() => {
+            document.title = previousDocTitle;
+            if (document.body.contains(printFrame)) {
+              document.body.removeChild(printFrame);
+            }
+          }, 2000);
+        }
+      }, 300);
+    }
+  }
+
+  attachHiringNoteToHistory(company: string, note: string): void {
+    if (!company || !note) return;
+    const norm = company.trim().toLowerCase();
+    const history = this.generationHistory();
+    const match = history.find((h) => h.company.trim().toLowerCase() === norm);
+    if (match) {
+      this.saveHistoryItem({ ...match, hiring_note: note });
+    }
+  }
 }

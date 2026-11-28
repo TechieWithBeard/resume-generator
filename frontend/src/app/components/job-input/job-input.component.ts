@@ -150,6 +150,11 @@ export class JobInputComponent {
         this.editedNote.set(res.note);
         this.noteCopied.set(false);
         this.showHiringNoteModal.set(true);
+
+        const company = res.target_company || this.resumeService.tailoredResume()?.target_company || '';
+        if (company) {
+          this.resumeService.attachHiringNoteToHistory(company, res.note);
+        }
       }
     } catch (err) {
       console.error('Failed to generate hiring note:', err);
