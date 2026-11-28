@@ -705,4 +705,223 @@ export class ResumeGeneratorService {
     URL.revokeObjectURL(url);
   }
 
+  downloadHiringNotePdf(noteText: string, targetCompany?: string, targetRole?: string): void {
+    if (!noteText) return;
+    const resume = this.activeResume();
+    const sanitize = (s: string) => s.replace(/[/\\?%*:|"<>]/g, '').trim();
+    const name = sanitize(resume?.name || 'Candidate');
+    const company = sanitize(targetCompany || resume?.target_company || '');
+    const role = sanitize(targetRole || resume?.target_role || 'Target Role');
+    const pdfTitle = company ? `${name}-${company}` : `${name}-Cover_Letter`;
+
+    const todayStr = new Date().toLocaleDateString('en-US', {
+      month: 'long',
+      day: 'numeric',
+      year: 'numeric',
+    });
+
+    const paragraphs = noteText
+      .split(/\n\s*\n/)
+      .map(p => p.trim())
+      .filter(p => p.length > 0)
+      .map(p => `<p style="margin-bottom: 14px; line-height: 1.6; text-align: justify;">${p.replace(/\n/g, '<br>')}</p>`)
+      .join('\n');
+
+    const contactItems: string[] = [];
+    if (resume?.email) contactItems.push(`✉ ${resume.email}`);
+    if (resume?.phone) contactItems.push(`📞 ${resume.phone}`);
+    if (resume?.linkedin) contactItems.push(`🔗 ${resume.linkedin.replace(/^https?:\/\//, '')}`);
+    if (resume?.portfolio) contactItems.push(`🌐 ${resume.portfolio.replace(/^https?:\/\//, '')}`);
+    if (resume?.location) contactItems.push(`📍 ${resume.location}`);
+    const contactBarHtml = contactItems.join(' &nbsp;•&nbsp; ');
+
+    const html = `<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>${pdfTitle}</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Merriweather:ital,wght@0,300;0,400;0,700;1,300&display=swap" rel="stylesheet">
+<style>
+  @page { size: A4; margin: 18mm 18mm 20mm 18mm; }
+  *, *::before, *::after { box-sizing: border-box; }
+  body {
+    font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+    color: #1e293b;
+    background: transparent;
+    margin: 0;
+    padding: 0;
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
+  }
+  .paper {
+    max-width: 800px;
+    margin: 0 auto;
+    background: #ffffff;
+    padding: 44px 52px;
+    box-shadow: 0 4px 20px rgba(0,0,0,0.06);
+    border-radius: 8px;
+    border: 1px solid #e2e8f0;
+  }
+  .header {
+    border-bottom: 2px solid #0284c7;
+    padding-bottom: 14px;
+    margin-bottom: 24px;
+  }
+  .candidate-name {
+    font-size: 20pt;
+    font-weight: 800;
+    color: #0f172a;
+    letter-spacing: 0.3px;
+    margin: 0 0 4px 0;
+    text-transform: uppercase;
+  }
+  .candidate-title {
+    font-size: 11pt;
+    font-weight: 600;
+    color: #0284c7;
+    margin: 0 0 8px 0;
+  }
+  .contacts {
+    font-size: 9pt;
+    color: #64748b;
+    line-height: 1.4;
+  }
+  .meta-section {
+    display: flex;
+    justify-content: space-between;
+    align-items: flex-start;
+    margin-bottom: 22px;
+    font-size: 9.5pt;
+    color: #475569;
+  }
+  .addressee {
+    line-height: 1.45;
+  }
+  .addressee strong {
+    color: #0f172a;
+    font-size: 10pt;
+  }
+  .date {
+    font-weight: 500;
+    color: #64748b;
+  }
+  .subject-line {
+    background: #f8fafc;
+    border-left: 3px solid #0284c7;
+    padding: 8px 12px;
+    font-size: 10pt;
+    font-weight: 700;
+    color: #0f172a;
+    margin-bottom: 20px;
+  }
+  .letter-body {
+    font-size: 10.5pt;
+    line-height: 1.6;
+    color: #1e293b;
+    margin-bottom: 28px;
+  }
+  .letter-body p {
+    margin: 0 0 14px 0;
+  }
+  .sign-off {
+    font-size: 10.5pt;
+    line-height: 1.5;
+    color: #1e293b;
+  }
+  .sign-off .name {
+    font-weight: 700;
+    color: #0f172a;
+    margin-top: 18px;
+  }
+  @media print {
+    body { background: #fff !important; }
+    .paper {
+      box-shadow: none !important;
+      border: none !important;
+      padding: 0 !important;
+      max-width: 100% !important;
+    }
+  }
+</style>
+</head>
+<body>
+<div class="paper">
+  <div class="header">
+    <div class="candidate-name">${resume?.name || 'Candidate'}</div>
+    <div class="candidate-title">${resume?.title || 'Senior Software Engineer'}</div>
+    <div class="contacts">${contactBarHtml}</div>
+  </div>
+
+  <div class="meta-section">
+    <div class="addressee">
+      <strong>The Hiring Team</strong><br>
+      ${company ? company + '<br>' : ''}
+      Regarding: Application for ${role}
+    </div>
+    <div class="date">${todayStr}</div>
+  </div>
+
+  <div class="subject-line">
+    RE: Application for ${role}${company ? ' at ' + company : ''}
+  </div>
+
+  <div class="letter-body">
+    ${paragraphs}
+  </div>
+
+  <div class="sign-off">
+    Sincerely,<br>
+    <div class="name">${resume?.name || 'Candidate'}</div>
+  </div>
+</div>
+</body>
+</html>`;
+
+    const printFrame = document.createElement('iframe');
+    printFrame.style.position = 'fixed';
+    printFrame.style.right = '0';
+    printFrame.style.bottom = '0';
+    printFrame.style.width = '0';
+    printFrame.style.height = '0';
+    printFrame.style.border = '0';
+    printFrame.setAttribute('aria-hidden', 'true');
+    document.body.appendChild(printFrame);
+
+    const frameDoc = printFrame.contentWindow?.document;
+    if (frameDoc) {
+      frameDoc.open();
+      frameDoc.write(html);
+      frameDoc.close();
+
+      if (printFrame.contentWindow) {
+        printFrame.contentWindow.document.title = pdfTitle;
+      }
+
+      const previousDocTitle = document.title;
+      document.title = pdfTitle;
+
+      setTimeout(() => {
+        try {
+          if (printFrame.contentWindow) {
+            printFrame.contentWindow.document.title = pdfTitle;
+            printFrame.contentWindow.focus();
+            printFrame.contentWindow.print();
+          }
+        } catch (err) {
+          console.error('Failed to print hiring note iframe:', err);
+        } finally {
+          setTimeout(() => {
+            document.title = previousDocTitle;
+            if (document.body.contains(printFrame)) {
+              document.body.removeChild(printFrame);
+            }
+          }, 2000);
+        }
+      }, 300);
+    }
+  }
+
 }

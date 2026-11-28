@@ -509,12 +509,22 @@
         <div class="flex items-center gap-2">
           <button
             type="button"
-            class="px-3.5 py-2 text-xs font-semibold text-sky-700 bg-sky-50 hover:bg-sky-100 border border-sky-200 rounded-xl transition-all flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
+            class="px-3.5 py-2 text-xs font-semibold text-slate-700 bg-slate-100 hover:bg-slate-200 border border-slate-300 rounded-xl transition-all flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
             (click)="onGenerateHiringNote()"
             [disabled]="isGeneratingNote()"
           >
             <span>🔄</span>
             <span>Regenerate</span>
+          </button>
+
+          <button
+            type="button"
+            data-testid="download-hiring-note-pdf-btn"
+            class="px-3.5 py-2 text-xs font-bold text-sky-700 bg-sky-50 hover:bg-sky-100 border border-sky-300 rounded-xl transition-all flex items-center gap-1.5 cursor-pointer shadow-xs active:scale-95"
+            (click)="downloadHiringNotePdf()"
+          >
+            <span>📥</span>
+            <span>Download PDF</span>
           </button>
 
           <button

@@ -331,6 +331,11 @@ test.describe('Resume Architect - End-to-End User Flows', () => {
     const noteContent = await noteTextarea.inputValue();
     expect(noteContent.length).toBeGreaterThan(50);
 
+    // Test Download PDF button presence
+    const downloadPdfBtn = modal.locator('[data-testid="download-hiring-note-pdf-btn"]');
+    await expect(downloadPdfBtn).toBeVisible();
+    await expect(downloadPdfBtn).toContainText('Download PDF');
+
     // Test Copy button
     const copyBtn = modal.getByRole('button', { name: /Copy Message/ });
     await expect(copyBtn).toBeVisible();

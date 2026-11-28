@@ -174,6 +174,16 @@ export class JobInputComponent {
     }
   }
 
+  downloadHiringNotePdf(): void {
+    const text = this.editedNote() || this.hiringNote()?.note || '';
+    if (!text) return;
+    this.resumeService.downloadHiringNotePdf(
+      text,
+      this.hiringNote()?.target_company,
+      this.hiringNote()?.target_role
+    );
+  }
+
   closeHiringNoteModal(): void {
     this.showHiringNoteModal.set(false);
   }
