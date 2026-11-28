@@ -62,15 +62,16 @@ class TestCompanyResearchTool(unittest.TestCase):
     def test_web_wikipedia_synthesis(self):
         """Verifies synthesis when Wikipedia returns company extract."""
         tool = CompanyResearchTool()
-        with patch.object(
-            tool,
-            "_fetch_wikipedia",
-            return_value={
-                "extract": "Siemens Healthineers is a German company specializing in medical technology.",
-                "description": "Medical technology company",
-                "source": "web_wikipedia",
-            },
-        ):
+        with patch.object(tool, "_fetch_ddgs", return_value=None), \
+             patch.object(
+                tool,
+                "_fetch_wikipedia",
+                return_value={
+                    "extract": "Siemens Healthineers is a German company specializing in medical technology.",
+                    "description": "Medical technology company",
+                    "source": "web_wikipedia",
+                },
+             ):
             result = tool.invoke({
                 "company_name": "Siemens Healthineers GmbH",
                 "job_context": "About us: Pioneering medical innovations.",

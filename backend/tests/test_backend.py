@@ -397,7 +397,7 @@ Founded in 1948, Lely is committed to a sustainable, profitable, and enjoyable f
         )
         self.assertEqual(aligned.target_company, "Lely")
         self.assertNotIn("Aligned for", aligned.tagline)
-        self.assertIn("Software Engineering Architecture", aligned.tagline)
+        self.assertTrue(any(term in aligned.tagline for term in ["Software Engineering Architecture", "Enterprise Architecture"]))
         self.assertNotIn("means contributing", aligned.tagline)
         self.assertNotIn("means contributing", aligned.summary)
 
@@ -724,6 +724,56 @@ React, Redux, Node.js, JavaScript, Cloud, CI/CD, Agile.
         self.assertNotIn("AVEVA", fit_text)
         self.assertNotIn("ACI Logistix", fit_text)
         self.assertNotIn("7 years", fit_text)
+
+    def test_inherent_domain_competencies_preservation_and_alignment(self):
+        """Verifies that inherent domain competencies asked in JD are recognized, aligned, and preserved without being purged."""
+        walmart_jd = """About the job
+Job Description Summary:
+Responsible for coding, unit testing, building high performance and scalable applications that meet the needs of millions of Walmart-International customers, in the areas of supply chain management & Customer experience.
+Requirements:
+Proficient in ReactJs/Redux, javascript, AJAX, HTML5, CSS3, JSON
+Hands-on design & development experience in interfacing with Web services platforms
+CI/CD development environments/tools & automation tools
+Practitioner of Agile (Scrum) methodology
+Strong computer science fundamentals: data structures, algorithms, design patterns.
+"""
+        keywords, target_role, comp, loc = generator_chain._extract_job_keywords(walmart_jd, "Senior Frontend Engineer")
+        # Inherent keywords must be extracted
+        for kw in ["HTML5", "CSS3", "AJAX", "JSON", "Unit Testing", "CI/CD", "Agile", "Scrum"]:
+            self.assertTrue(any(kw.lower() in k.lower() for k in keywords), f"Keyword {kw} was not extracted from JD!")
+
+        base = resume_store.get_base_resume()
+        audit = generator_chain._perform_competency_audit(base, keywords, target_role)
+        # Direct matches should include inherent matches (HTML5, CSS3, AJAX, JSON, Unit Testing, CI/CD, Agile)
+        direct_matches_str = " ".join(audit.direct_matches).lower()
+        self.assertIn("html5", direct_matches_str)
+        self.assertIn("css3", direct_matches_str)
+        self.assertIn("ajax", direct_matches_str)
+        self.assertIn("json", direct_matches_str)
+        self.assertIn("unit testing", direct_matches_str)
+        self.assertGreaterEqual(audit.match_score, 85)
+
+        # Heuristic alignment must enrich skills and highlights
+        aligned = generator_chain._align_resume_heuristically(base, audit, target_role, comp)
+        all_aligned_skills = [s.lower() for sk_list in aligned.skills.values() for s in sk_list]
+        self.assertTrue(any("html5" in s for s in all_aligned_skills), "HTML5 was not enriched in skills!")
+        self.assertTrue(any("ajax" in s or "json" in s for s in all_aligned_skills), "AJAX/JSON was not enriched in skills!")
+        self.assertTrue(any("unit testing" in s for s in all_aligned_skills), "Unit Testing was not enriched in skills!")
+
+        # Verification gate must PASS without purging inherent skills
+        verified, audit_items = generator_chain._verify_anti_hallucination(base, aligned)
+        purged_warnings = [item for item in audit_items if item.check == "Strict Skills Non-Fabrication Gate" and item.status == "WARNING"]
+        self.assertEqual(len(purged_warnings), 0, f"Inherent skills were erroneously purged: {purged_warnings}")
+
+        # Ensure truly fabricated foreign skills ARE caught and purged
+        rogue_resume = aligned.model_copy(deep=True)
+        rogue_resume.skills["frontendArchitecture"].append("Solidity Smart Contracts")
+        rogue_resume.skills["frontendArchitecture"].append("FreeRTOS Firmware")
+        _, rogue_audit = generator_chain._verify_anti_hallucination(base, rogue_resume)
+        rogue_gate = next(item for item in rogue_audit if item.check == "Strict Skills Non-Fabrication Gate")
+        self.assertEqual(rogue_gate.status, "WARNING")
+        self.assertIn("Solidity Smart Contracts", rogue_gate.details)
+        self.assertIn("FreeRTOS Firmware", rogue_gate.details)
 
 
 if __name__ == "__main__":

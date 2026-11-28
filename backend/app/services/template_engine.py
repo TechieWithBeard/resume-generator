@@ -775,13 +775,16 @@ class TemplateEngine:
         display_tagline = re.sub(r"\s*•?\s*Aligned for\s+[^•]+", "", resume.tagline or "", flags=re.IGNORECASE).strip(" •")
         tagline_html = f" • {display_tagline}" if (config is None or config.show_tagline) and display_tagline else ""
         header_title_tagline_html = f'<div class="title-tagline">{display_title}{tagline_html}</div>' if display_title else ''
+        clean_name = (resume.name or "Resume").strip()
+        clean_company = (getattr(resume, "target_company", None) or "").strip()
+        doc_title = f"{clean_name}-{clean_company}" if clean_company else f"{clean_name}-Resume"
 
         return f"""<!DOCTYPE html>
 <html lang="en">
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>{resume.name} - Resume</title>
+<title>{doc_title}</title>
 {self.GOOGLE_FONTS_TAG}
 <style>
   :root {{
@@ -1380,12 +1383,15 @@ class TemplateEngine:
         display_title = format_job_title(resume.title)
         display_tagline = re.sub(r"\s*•?\s*Aligned for\s+[^•]+", "", resume.tagline or "", flags=re.IGNORECASE).strip(" •")
         tagline_html = f" • {display_tagline}" if (config is None or config.show_tagline) and display_tagline else ""
+        clean_name = (resume.name or "Resume").strip()
+        clean_company = (getattr(resume, "target_company", None) or "").strip()
+        doc_title = f"{clean_name}-{clean_company}" if clean_company else f"{clean_name}-Executive_Resume"
 
         return f"""<!DOCTYPE html>
 <html lang="en">
 <head>
 <meta charset="UTF-8">
-<title>{resume.name} - Executive Resume</title>
+<title>{doc_title}</title>
 {self.GOOGLE_FONTS_TAG}
 <style>
   body {{ font-family: "Georgia", Times, serif; color: #111; line-height: 1.4; padding: 0; margin: 0; background: transparent; }}
@@ -1844,13 +1850,16 @@ class TemplateEngine:
         display_title = format_job_title(resume.title)
         display_tagline = re.sub(r"\s*•?\s*Aligned for\s+[^•]+", "", resume.tagline or "", flags=re.IGNORECASE).strip(" •")
         tagline_html = f" • {display_tagline}" if (config is None or config.show_tagline) and display_tagline else ""
+        clean_name = (resume.name or "Resume").strip()
+        clean_company = (getattr(resume, "target_company", None) or "").strip()
+        doc_title = f"{clean_name}-{clean_company}" if clean_company else f"{clean_name}-Curriculum_Vitae"
 
         return f"""<!DOCTYPE html>
 <html lang="en">
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>{resume.name} - Curriculum Vitae &amp; Statement of Strategic Alignment</title>
+<title>{doc_title}</title>
 {self.GOOGLE_FONTS_TAG}
 <style>
   :root {{

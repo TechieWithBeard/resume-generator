@@ -617,6 +617,12 @@ export class ResumeGeneratorService {
     const html = this.renderedHtml();
     if (!html) return;
 
+    const sanitize = (s: string) => s.replace(/[/\\?%*:|"<>]/g, '').trim();
+    const resume = this.activeResume();
+    const name = sanitize(resume?.name || 'Resume');
+    const company = sanitize(resume?.target_company || '');
+    const pdfTitle = company ? `${name}-${company}` : `${name}-Resume`;
+
     // Create an isolated hidden iframe loaded exclusively with the resume HTML
     // This ensures only the resume document is converted to PDF without web application UI bleed
     const printFrame = document.createElement('iframe');
@@ -634,14 +640,29 @@ export class ResumeGeneratorService {
       frameDoc.open();
       frameDoc.write(html);
       frameDoc.close();
+
+      // Ensure the frame document title reflects {name}-{company} for browser PDF save dialog
+      if (printFrame.contentWindow) {
+        printFrame.contentWindow.document.title = pdfTitle;
+      }
+
+      // Temporarily set the top-level document title to ensure browsers that derive PDF filename
+      // from window.top (e.g. some Chromium builds) also default to {name}-{company}
+      const previousDocTitle = document.title;
+      document.title = pdfTitle;
+
       setTimeout(() => {
         try {
-          printFrame.contentWindow?.focus();
-          printFrame.contentWindow?.print();
+          if (printFrame.contentWindow) {
+            printFrame.contentWindow.document.title = pdfTitle;
+            printFrame.contentWindow.focus();
+            printFrame.contentWindow.print();
+          }
         } catch (err) {
           console.error('Failed to invoke print on isolated iframe:', err);
         } finally {
           setTimeout(() => {
+            document.title = previousDocTitle;
             if (document.body.contains(printFrame)) {
               document.body.removeChild(printFrame);
             }
@@ -657,9 +678,12 @@ export class ResumeGeneratorService {
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;
-    const name = this.activeResume()?.name?.replace(/\s+/g, '_') || 'Profile';
+    const sanitize = (s: string) => s.replace(/[/\\?%*:|"<>]/g, '').trim();
+    const resume = this.activeResume();
+    const name = sanitize(resume?.name || 'Profile');
+    const company = sanitize(resume?.target_company || '');
     const docSuffix = this.documentMode() === 'cv' ? 'Custom_CV' : 'Tailored_Resume';
-    a.download = `${name}_${docSuffix}.html`;
+    a.download = company ? `${name}-${company}.html` : `${name}_${docSuffix}.html`;
     a.click();
     URL.revokeObjectURL(url);
   }
@@ -672,9 +696,11 @@ export class ResumeGeneratorService {
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;
-    const name = resume.name?.replace(/\s+/g, '_') || 'Profile';
+    const sanitize = (s: string) => s.replace(/[/\\?%*:|"<>]/g, '').trim();
+    const name = sanitize(resume.name || 'Profile');
+    const company = sanitize(resume.target_company || '');
     const docSuffix = this.documentMode() === 'cv' ? 'Custom_CV' : 'Tailored_Resume';
-    a.download = `${name}_${docSuffix}.json`;
+    a.download = company ? `${name}-${company}.json` : `${name}_${docSuffix}.json`;
     a.click();
     URL.revokeObjectURL(url);
   }
