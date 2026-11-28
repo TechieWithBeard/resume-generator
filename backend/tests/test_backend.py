@@ -775,6 +775,59 @@ Strong computer science fundamentals: data structures, algorithms, design patter
         self.assertIn("Solidity Smart Contracts", rogue_gate.details)
         self.assertIn("FreeRTOS Firmware", rogue_gate.details)
 
+    def test_capgemini_angular_and_education_preservation(self):
+        """Verifies Capgemini JD extraction, Linux/Docker/OOP preservation, and education retention."""
+        capgemini_jd = """
+        Senior Frontend Angular
+        Bangalore
+
+        Apply for this job
+        At Capgemini Engineering, the world leader in engineering services, we bring together a global team.
+
+        Your Role
+        Design and develop modern, scalable, and maintainable web applications using Angular 21+.
+        Build reusable frontend modules, components, and responsive user interfaces.
+        Integrate frontend applications with backend systems through REST APIs.
+        Contribute to frontend architecture, technical decisions, and engineering best practices.
+        Collaborate with developers, QA teams, and support deployment activities in Linux/Docker environments.
+        Your Profile
+        Total Experience in 9-12 Years. 10+ years of frontend development experience with strong expertise in Angular 21+.
+        Strong programming skills in TypeScript, JavaScript, HTML5, and CSS3.
+        Solid understanding of Object-Oriented Programming (OOP) principles and reusable component design.
+        Experience with REST API integration, Git, and frontend development best practices.
+        Hands-on experience with Linux, Docker, Docker Compose, and strong English communication skills.
+        """
+        keywords, target_role, comp, loc = generator_chain._extract_job_keywords(capgemini_jd)
+        self.assertIn("Senior Frontend Angular Engineer", target_role)
+        self.assertEqual(comp, "Capgemini Engineering")
+        self.assertEqual(loc, "Bangalore")
+
+        # Inherent & core keywords extracted
+        for kw in ["Angular 21+", "TypeScript", "JavaScript", "HTML5", "CSS3", "OOP", "Docker", "Linux", "REST APIs"]:
+            self.assertTrue(any(kw.lower() in k.lower() for k in keywords), f"{kw} missing from extracted keywords!")
+
+        base = resume_store.get_base_resume()
+        audit = generator_chain._perform_competency_audit(base, keywords, target_role)
+        direct_matches_str = " ".join(audit.direct_matches).lower()
+        self.assertIn("angular", direct_matches_str)
+        self.assertIn("docker", direct_matches_str)
+        self.assertIn("linux", direct_matches_str)
+        self.assertIn("oop", direct_matches_str)
+
+        # Ensure education is NEVER dropped in anti-hallucination verification
+        aligned = generator_chain._align_resume_heuristically(base, audit, target_role, comp)
+        # Simulate LLM returning empty education
+        aligned_no_edu = aligned.model_copy(deep=True)
+        aligned_no_edu.education = []
+        verified, audit_items = generator_chain._verify_anti_hallucination(base, aligned_no_edu)
+        self.assertGreater(len(verified.education), 0, "Education was not restored from base ground truth!")
+        self.assertEqual(len(verified.education), len(base.education))
+
+        # Ensure template engine renders education even if resume.education was empty
+        html = template_engine.render(aligned_no_edu, template_id="modern", base_resume=base)
+        self.assertIn("Education", html)
+        self.assertIn(base.education[0].institution, html)
+
 
 if __name__ == "__main__":
     unittest.main()

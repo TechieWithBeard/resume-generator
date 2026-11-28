@@ -484,7 +484,7 @@ class GeneratorChain:
         }
 
     def _extract_job_keywords(
-        self, job_text: str, target_title: Optional[str]
+        self, job_text: str, target_title: Optional[str] = None
     ) -> Tuple[List[str], str, Optional[str], Optional[str]]:
         """
         Extracts technical keywords, target role, target company, and location from job text.
@@ -495,18 +495,19 @@ class GeneratorChain:
             "Design Systems", "Architecture", "Microfrontends", "React", "ReactJs", "Next.js", "Vue",
             "Python", "FastAPI", "Node.js", "REST APIs", "GraphQL", "LangChain", "LangGraph",
             "RAG", "Streaming", "State Management", "NgRx", "Redux", "Cypress", "Playwright", "Karma", "Jest",
-            "Docker", "Kubernetes", "CI/CD", "Azure", "AWS", "GCP", "Webpack", "Vite",
+            "Docker", "Docker Compose", "Linux", "Kubernetes", "CI/CD", "Azure", "AWS", "GCP", "Webpack", "Vite",
             "Accessibility", "WCAG", "Performance", "Web Vitals", "Optimization", "SaaS",
             "Tailwind", "SCSS", "HTML5", "CSS3", "Git",
             # Core Web & API Standards
-            "AJAX", "JSON", "HTML", "CSS", "RESTful APIs", "Web Services", "Web Services Platforms",
-            "Responsive Web Design", "Cross-browser Compatibility", "DOM",
+            "AJAX", "JSON", "HTML", "CSS", "RESTful APIs", "REST API Integration", "Web Services", "Web Services Platforms",
+            "Responsive Web Design", "Cross-browser Compatibility", "DOM", "Angular 21+", "Angular 20+",
             # Testing & Quality
             "Unit Testing", "Test Automation", "TDD", "Integration Testing", "E2E Testing",
             # Methodologies & Engineering Practices
             "Agile", "Scrum", "Agile (Scrum)", "Code Reviews", "Work Estimation", "Program Planning",
             # Architecture & Computer Science Fundamentals
             "Data Structures", "Algorithms", "Design Patterns", "High Level Design", "Low Level Design",
+            "Object-Oriented Programming", "OOP", "Reusable Components", "Reusable Component Design",
             "Scalable Applications", "High Performance", "Supply Chain", "Supply Chain Management",
             "Customer Experience",
             # Systems, Embedded & Hardware
@@ -521,12 +522,11 @@ class GeneratorChain:
         found_tech: List[str] = []
         lower_job = job_text.lower()
         for tech in common_tech:
-            if len(tech) <= 2:
-                if re.search(rf"\b{re.escape(tech)}\b", job_text):
-                    found_tech.append(tech)
-            else:
-                if re.search(rf"\b{re.escape(tech.lower())}\b", lower_job):
-                    found_tech.append(tech)
+            t_esc = re.escape(tech if len(tech) <= 2 else tech.lower())
+            target_str = job_text if len(tech) <= 2 else lower_job
+            pat = rf"\b{t_esc}\b" if tech[-1].isalnum() else rf"\b{t_esc}(?:\W|$)"
+            if re.search(pat, target_str):
+                found_tech.append(tech)
 
         # Dynamic extraction from requirement sections: "Proficient in...", "Requirements:", "What you'll bring:"
         for pattern in [
@@ -561,7 +561,7 @@ class GeneratorChain:
         # Priority 2: Sentence starter "At <Company>, we / you / our" or "Join <Company>"
         if not company:
             intro_match = re.search(
-                r"(?:^|\n|[\.\?!]\s+)(?:At|Join)\s+([A-Z][A-Za-z0-9\.\s&]+?)(?:,\s*|\s+(?:we|you|our|is|are|develop|build|create|help|empower|deliver)\b)",
+                r"(?:^|[\n\.\?!]\s*)(?:At|Join)\s+([A-Z][A-Za-z0-9\.\s&]+?)(?:,\s*|\s+(?:we|you|our|is|are|develop|build|create|help|empower|deliver)\b)",
                 job_text
             )
             if intro_match:
@@ -581,7 +581,7 @@ class GeneratorChain:
                 prefix = job_text[:comp_match.start()].lower()
                 is_prior = any(m in prefix[-40:] for m in ["worked", "previously", "prior", "experience", "alumni", "history"])
                 is_disjunctive = " or " in cand.lower() or "/" in cand
-                is_generic = any(k in cand.lower() for k in ["engineer", "developer", "senior", "lead", "architect", "scientist", "manager", "team", "scale"])
+                is_generic = any(re.search(rf"\b{k}\b", cand.lower()) for k in ["engineer", "developer", "senior", "lead", "architect", "scientist", "manager", "team", "scale"])
                 if 1 < len(cand) <= 40 and len(cand.split()) <= 4 and not is_generic and not is_prior and not is_disjunctive:
                     company = cand
 
@@ -604,23 +604,54 @@ class GeneratorChain:
         # 2. Location Extraction
         location = None
         loc_match = re.search(
-            r"(?:—|–|-|\||,|\sin\s)\s*([A-Za-z\s]+(?:,\s*[A-Za-z\s]+)?)",
-            job_text
+            r"(?:—|–|-|\||,|\sin\s|\bLocation:\s*|\bBased in\s*)\s*([A-Za-z\s]+(?:,\s*[A-Za-z\s]+)?)",
+            job_text,
+            re.I
         )
         if loc_match:
             candidate_loc = loc_match.group(1).strip()
-            if any(term in candidate_loc.lower() for term in ["netherlands", "utrecht", "amsterdam", "remote", "bangalore", "usa", "tx", "ca", "uk", "germany", "india"]):
+            if any(term in candidate_loc.lower() for term in ["netherlands", "utrecht", "amsterdam", "remote", "bangalore", "bengaluru", "usa", "tx", "ca", "uk", "germany", "india", "hyderabad", "pune", "mumbai"]):
                 location = candidate_loc
+
+        if not location:
+            # Check opening lines for standalone location or known tech hub names
+            known_locs = [
+                "Bangalore", "Bengaluru", "Hyderabad", "Pune", "Mumbai", "Chennai", "Delhi", "Noida", "Gurgaon", "India",
+                "Amsterdam", "Utrecht", "Rotterdam", "Netherlands", "Berlin", "Munich", "Frankfurt", "Germany",
+                "London", "UK", "United Kingdom", "Dublin", "Ireland", "San Francisco", "Austin", "New York", "Remote"
+            ]
+            for line in job_text.splitlines()[:6]:
+                clean_l = line.strip().strip("—–-|:•,; \t\n")
+                for kl in known_locs:
+                    if clean_l.lower() == kl.lower() or re.search(rf"\b{re.escape(kl)}\b", clean_l, re.I):
+                        location = kl
+                        break
+                if location:
+                    break
 
         # 3. Role Extraction
         role = target_title
         if not role:
-            role_match = re.search(
-                r"((?:Senior|Staff|Lead|Principal|Junior|Mid|Head of)?\s*(?:Frontend|Front-end|Backend|Back-end|Full\s*Stack|Software|UI/UX|UI|Web|Platform|Embedded|Firmware|Mobile|iOS|Android|DevOps|Systems)\s*(?:Engineer|Developer|Architect|Lead))",
-                job_text,
-                re.I,
-            )
-            role = role_match.group(1).strip() if role_match else "Senior Frontend Engineer"
+            # Check opening lines for concise role headlines e.g. "Senior Frontend Angular", "Lead React Developer"
+            for line in job_text.splitlines()[:6]:
+                line_clean = line.strip().strip("—–-|:•,; \t\n")
+                if not line_clean:
+                    continue
+                if re.match(r"(?i)^(?:Senior|Staff|Lead|Principal|Junior|Mid|Head of)?\s*(?:Frontend|Front-end|Backend|Back-end|Full\s*Stack|Software|UI/UX|UI|Web|Platform|Embedded|Mobile)?\s*(?:Angular|React|Vue|\.NET|Java|Python)?\s*(?:Engineer|Developer|Architect|Lead)?$", line_clean):
+                    if len(line_clean.split()) >= 2 and any(t in line_clean.lower() for t in ["engineer", "developer", "architect", "lead", "frontend", "backend", "full stack", "angular", "react", "software"]):
+                        cand_role = line_clean
+                        if cand_role.lower().endswith("angular") or cand_role.lower().endswith("react"):
+                            cand_role = f"{cand_role} Engineer"
+                        role = cand_role
+                        break
+
+            if not role:
+                role_match = re.search(
+                    r"((?:Senior|Staff|Lead|Principal|Junior|Mid|Head of)?\s*(?:Frontend|Front-end|Backend|Back-end|Full\s*Stack|Software|UI/UX|UI|Web|Platform|Embedded|Firmware|Mobile|iOS|Android|DevOps|Systems)\s*(?:Angular|React|Vue)?\s*(?:Engineer|Developer|Architect|Lead))",
+                    job_text,
+                    re.I,
+                )
+                role = role_match.group(1).strip() if role_match else "Senior Frontend Engineer"
         role = format_job_title(role)
 
         # 4. Domain Competency Inference for Short Headlines
@@ -691,16 +722,18 @@ class GeneratorChain:
                 "ajax", "json", "fetch api", "asynchronous programming", "promises", "client-server",
                 "rest apis", "restful apis", "restful", "rest", "web services", "web services platforms",
                 "restful web services", "restful web services / apis", "restful web services apis",
-                "api integration", "http", "https",
-                "web performance", "performance optimization", "core web vitals", "lighthouse", "bundle optimization",
+                "api integration", "rest api integration", "rest api integration with backend", "backend integration",
+                "http", "https", "web performance", "performance optimization", "core web vitals", "lighthouse", "bundle optimization",
                 "accessibility", "wcag", "wcag 2.1", "wcag 2.2", "wcag 2.2 aa", "aria", "web accessibility",
-                "ui components", "reusable components", "component architecture", "ui architecture", "modular ui",
+                "ui components", "reusable components", "reusable component design", "reusable modules", "reusable frontend modules",
+                "component architecture", "ui architecture", "modular ui",
+                "angular 21+", "angular 20+", "angular 21", "modern angular", "signals reactivity", "standalone components",
                 "front-end development", "frontend development", "ui engineering", "single page applications", "spa"
             }
             if s_low in web_fundamentals or s_clean_nospace in web_fundamentals:
                 return True
             if any(len(wf) >= 4 and wf in s_clean_nospace for wf in [
-                "restful", "web services", "rest apis", "restful apis", "ajax", "json", "html5", "css3", "responsive design"
+                "restful", "web services", "rest apis", "restful apis", "rest api", "ajax", "json", "html5", "css3", "responsive design", "angular 2", "reusable component"
             ]):
                 return True
 
@@ -749,11 +782,13 @@ class GeneratorChain:
                 "ci/cd", "ci/cd pipelines", "ci/cd development environments", "automation tools", "ci/cd automation",
                 "build pipelines", "build optimization", "monorepo", "monorepos", "nx monorepo", "nx monorepos",
                 "package management", "npm", "npm packages", "azure artifacts", "artifact repository",
-                "continuous integration", "continuous deployment", "build automation"
+                "continuous integration", "continuous deployment", "build automation",
+                "docker", "docker compose", "linux", "linux/docker", "linux/docker environments",
+                "containerization", "deployment activities", "deployment environments"
             }
             if s_low in cicd_fundamentals or s_clean_nospace in cicd_fundamentals:
                 return True
-            if any(len(cf) >= 4 and cf in s_clean_nospace for cf in ["ci/cd", "monorepo", "build pipeline", "automation tools"]):
+            if any(len(cf) >= 4 and cf in s_clean_nospace for cf in ["ci/cd", "monorepo", "build pipeline", "automation tools", "docker", "linux"]):
                 return True
 
         # 5. Computer Science, Architecture & Design Patterns
@@ -764,13 +799,17 @@ class GeneratorChain:
         if has_cs:
             cs_fundamentals = {
                 "data structures", "algorithms", "data structures and algorithms", "data structures & algorithms",
-                "design patterns", "software design patterns", "object-oriented programming", "oop",
+                "design patterns", "software design patterns", "object-oriented programming", "oop", "oop principles",
+                "object-oriented programming (oop)", "object-oriented programming (oop) principles",
+                "reusable component design", "reusable components", "component design", "component architecture", "modular component design",
                 "high level design", "low level design", "high-level design", "low-level design", "hld/lld", "technical design",
                 "scalable applications", "scalable systems", "high performance", "high performance and scalable applications",
                 "high-performance applications", "enterprise architecture", "system architecture", "software architecture",
                 "modular architecture", "clean architecture", "clean code", "separation of concerns"
             }
             if s_low in cs_fundamentals or s_clean_nospace in cs_fundamentals:
+                return True
+            if any(len(csf) >= 3 and csf in s_clean_nospace for csf in ["oop", "object-oriented", "reusable component", "design pattern"]):
                 return True
 
         # 6. State Management & Reactive Data Architecture
@@ -1230,6 +1269,42 @@ class GeneratorChain:
                             clean_h
                         )
 
+            # 7. Linux, Docker & Containerized Deployment Environments
+            if any(k in direct_matches_low for k in ["docker", "docker compose", "linux", "containerization"]):
+                if any(p in h_low for p in ["build pipelines", "ci configuration", "ci/cd", "deployment"]):
+                    clean_h = re.sub(
+                        r"(?i)restructuring (?:ci/cd )?build pipelines and (?:ci configuration|automation environments)",
+                        "restructuring CI/CD build pipelines and containerized deployment workflows across Linux and Docker environments",
+                        clean_h
+                    )
+
+            # 8. Object-Oriented Programming (OOP) & Reusable Component Design
+            if any(k in direct_matches_low for k in ["oop", "object-oriented programming", "reusable component design", "reusable components"]):
+                if any(w in h_low for w in ["widget and ui libraries", "shared widget", "reusable ui"]):
+                    clean_h = re.sub(
+                        r"(?i)(?:designed and migrated|decomposed high-level architecture into) (?:shared )?(?:widget and ui|reusable ui and widget) libraries",
+                        "Architected reusable frontend modules, components, and shared UI libraries applying solid Object-Oriented Programming (OOP) principles",
+                        clean_h
+                    )
+
+            # 9. REST API Integration with Backend Systems
+            if any(k in direct_matches_low for k in ["rest api integration", "rest apis", "backend"]):
+                if "full-stack features involving angular and .net" in h_low:
+                    clean_h = re.sub(
+                        r"(?i)worked on full-stack features involving angular and \.net",
+                        "Integrated frontend applications with backend systems through robust REST APIs in an enterprise Angular and .NET environment",
+                        clean_h
+                    )
+
+            # 10. Modern Angular (v20/21+ Paradigms)
+            if any(k in direct_matches_low for k in ["angular 21+", "angular 20+", "angular", "signals"]):
+                if "lead angular migration" in h_low or "v15 to v20" in h_low:
+                    clean_h = re.sub(
+                        r"(?i)lead angular migration of entire large enterprise application from v15 to v20",
+                        "Lead enterprise Angular migration of mission-critical platform from v15 to modern Angular (v20/21+ paradigms)",
+                        clean_h
+                    )
+
             tailored.append(clean_h)
 
         # Sort so the most aligned bullet points appear first
@@ -1317,6 +1392,10 @@ class GeneratorChain:
                     enriched_cat_skills.append("AJAX & JSON Data Integration")
                 if "design patterns" in matched_set and not any("design pattern" in s.lower() for s in enriched_cat_skills):
                     enriched_cat_skills.append("Software Design Patterns")
+                if any(k in matched_set for k in ["oop", "object-oriented programming", "reusable component design", "reusable components"]) and not any("oop" in s.lower() or "reusable component" in s.lower() for s in enriched_cat_skills):
+                    enriched_cat_skills.append("Reusable Component Design & OOP Principles")
+                if any(k in matched_set for k in ["angular 21+", "angular 20+"]) and not any("21+" in s or "20+" in s for s in enriched_cat_skills):
+                    enriched_cat_skills.append("Angular 21+ (Modern Signals & Standalone Components)")
 
             # Inherent testing fundamentals if requested by JD
             if any(t in cat_low for t in ["testing", "state", "quality"]):
@@ -1329,8 +1408,10 @@ class GeneratorChain:
 
             # Inherent tooling & platform skills if requested by JD
             if "tooling" in cat_low or "devops" in cat_low or ("platform" in cat_low and "mobile" not in cat_low):
-                if "web services" in matched_set and not any("web service" in s.lower() for s in enriched_cat_skills):
-                    enriched_cat_skills.append("RESTful Web Services / APIs")
+                if any(k in matched_set for k in ["docker", "docker compose", "linux"]) and not any("docker" in s.lower() or "linux" in s.lower() for s in enriched_cat_skills):
+                    enriched_cat_skills.append("Linux & Docker Environments (Docker Compose)")
+                if any(k in matched_set for k in ["rest api integration", "web services", "rest apis"]) and not any("rest api" in s.lower() or "web service" in s.lower() for s in enriched_cat_skills):
+                    enriched_cat_skills.append("REST API Integration & Backend Systems")
                 if "ci/cd" in matched_set and not any("ci/cd" in s.lower() for s in enriched_cat_skills):
                     enriched_cat_skills.append("CI/CD Automation Pipelines")
 
@@ -1792,7 +1873,8 @@ class GeneratorChain:
                 "   - 'why_fit': 1 powerful paragraph explaining why the candidate is an exceptional fit for the target role, connecting verified achievements and technical mastery directly to the position.\n"
                 "4. 'experience' and 'highlights' MANDATE: You MUST include ALL verified employers in 'experience'. "
                 "For EVERY employer, you MUST provide 4 to 7 comprehensive, tailored bullet points in 'highlights' that explicitly speak to the target JD's requirements (e.g. unit testing, scalable architecture, low-level design decomposition, CI/CD automation) while strictly grounding all metrics, companies, and timelines in the verified profile. DO NOT omit or return an empty 'highlights' array under any circumstances.\n"
-                "5. Maintain and preserve projects, certifications, and publications from the base profile.\n\n"
+                "5. 'education' MANDATE: You MUST PRESERVE all verified degrees and educational institutions from the candidate base profile. DO NOT omit or return an empty 'education' array under any circumstances.\n"
+                "6. Maintain and preserve projects, certifications, and publications from the base profile.\n\n"
                 "TWO-PHASE OUTPUT REQUIREMENTS:\n"
                 "Phase 1: Write your Strategic Alignment Reasoning (3-5 concise sentences explaining the alignment strategy, "
                 "company synergy, and high-impact achievements elevated).\n"
@@ -1809,7 +1891,8 @@ class GeneratorChain:
                 "3. 'experience' and 'highlights' MANDATE: You MUST include ALL verified employers in 'experience'. "
                 "For EVERY employer, you MUST provide 3 to 6 comprehensive, impactful, tailored bullet points in 'highlights'. "
                 "Actively reframe their verified achievements to speak directly to the target role's core responsibilities and technical priorities (e.g. unit testing, scalable architecture, low-level design decomposition, CI/CD automation, supply chain/enterprise platforms) while strictly grounding all metrics, companies, and timelines in the verified profile. DO NOT omit or return an empty 'highlights' array under any circumstances.\n"
-                "4. 'skills': MUST preserve all verified candidate skills grouped by category, reordering them so target keywords appear first, and including inherent requested fundamentals (e.g. HTML5, CSS3, JSON, AJAX, Unit Testing, Agile). DO NOT omit or empty skills.\n\n"
+                "4. 'skills': MUST preserve all verified candidate skills grouped by their existing categories (e.g. 'frontendArchitecture', 'state & testing', 'tooling & platform', 'mobile & cross-platform', 'ways of working'), reordering them so target keywords appear first, and including inherent requested fundamentals (e.g. HTML5, CSS3, JSON, AJAX, Unit Testing, Agile, Linux, Docker, OOP, Reusable Components). DO NOT invent a redundant flat 'Technical Skills' key that duplicates other categories.\n"
+                "5. 'education' MANDATE: You MUST PRESERVE all verified degrees and educational institutions from the candidate base profile. DO NOT omit or return an empty 'education' array under any circumstances.\n\n"
                 "TWO-PHASE OUTPUT REQUIREMENTS:\n"
                 "Phase 1: Write your Strategic Alignment Reasoning (3-5 concise sentences explaining the alignment strategy, "
                 "key technical skills prioritized, and high-impact achievements elevated).\n"
@@ -2094,7 +2177,16 @@ class GeneratorChain:
                     details=f"Detected unverified institution: {rogue_schools}. Reverting to verified credentials.",
                 )
             )
-            generated.education = base.education
+            generated.education = list(base.education)
+        elif not generated.education and base.education:
+            audit_items.append(
+                AlignmentAuditItem(
+                    check="Education Invariance",
+                    status="WARNING",
+                    details=f"Restored {len(base.education)} verified educational credential(s) omitted in generated output.",
+                )
+            )
+            generated.education = list(base.education)
         else:
             audit_items.append(
                 AlignmentAuditItem(
@@ -2269,6 +2361,24 @@ class GeneratorChain:
 
         if not clean_skills:
             clean_skills = {k: list(v) for k, v in (base.skills or {}).items()}
+
+        # Remove redundant/duplicate flat "Technical Skills" key if structured categories already exist
+        if "Technical Skills" in clean_skills and len(clean_skills) > 1:
+            tech_skills = clean_skills.pop("Technical Skills")
+            for ts in tech_skills:
+                ts_low = ts.lower()
+                already_present = any(ts_low == s.lower() for cat_s in clean_skills.values() for s in cat_s)
+                if not already_present:
+                    if any(t in ts_low for t in ["angular", "react", "vue", "typescript", "javascript", "html", "css", "architecture", "oop"]):
+                        cat_key = next((k for k in clean_skills if "arch" in k.lower() or "front" in k.lower()), list(clean_skills.keys())[0])
+                        clean_skills[cat_key].append(ts)
+                    elif any(t in ts_low for t in ["docker", "linux", "git", "ci/cd", "azure", "rest"]):
+                        cat_key = next((k for k in clean_skills if "tool" in k.lower() or "platform" in k.lower() or "cloud" in k.lower()), list(clean_skills.keys())[0])
+                        clean_skills[cat_key].append(ts)
+
+        for base_cat, base_s in (base.skills or {}).items():
+            if base_cat not in clean_skills:
+                clean_skills[base_cat] = list(base_s)
 
         generated.skills = clean_skills
 

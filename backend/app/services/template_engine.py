@@ -753,9 +753,10 @@ class TemplateEngine:
         # 5. Education
         edu_html = ""
         show_edu = config.show_education if config is not None else True
-        if show_edu and resume.education:
+        source_education = resume.education if (resume.education and len(resume.education) > 0) else (base_resume.education if base_resume else [])
+        if show_edu and source_education:
             edu_entries = ""
-            for edu in resume.education:
+            for edu in source_education:
                 edu_entries += f"""
                 <div class="side-entry">
                     <div class="side-entry-title">{edu.degree}</div>
@@ -1362,8 +1363,9 @@ class TemplateEngine:
 
         edu_html = ""
         show_edu = config.show_education if config is not None else True
-        if show_edu and resume.education:
-            for edu in resume.education:
+        source_education = resume.education if (resume.education and len(resume.education) > 0) else (base_resume.education if base_resume else [])
+        if show_edu and source_education:
+            for edu in source_education:
                 edu_html += f"""
                 <div class="education-entry" style="display: flex; justify-content: space-between; margin-bottom: 4px; font-size: 9.5pt;">
                   <span><strong>{edu.degree}</strong>, {edu.institution}</span>
@@ -1769,7 +1771,8 @@ class TemplateEngine:
 
         # Education
         edu_items = []
-        for edu in resume.education:
+        source_education = resume.education if (resume.education and len(resume.education) > 0) else (base_resume.education if base_resume else [])
+        for edu in source_education:
             edu_items.append(f"""
             <div class="cv-edu-item avoid-break">
                 <div class="entry-header">
