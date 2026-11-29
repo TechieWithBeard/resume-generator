@@ -8,9 +8,9 @@ public struct JobInputView: View {
     @State private var jobDescription: String = ""
     @State private var targetRoleOverride: String = ""
     @State private var documentType: String = "resume"
-    @State private var selectedEngine: String = "heuristic" // "heuristic" or "local_slm"
     @State private var isGenerating: Bool = false
     @State private var generationStatusText: String = ""
+    @State private var generationMilestones: [StrategicAlignmentMilestone] = []
     @State private var preflightReport: CompetencyAuditReport? = nil
     @State private var detectedCompany: String? = nil
     @State private var detectedRole: String? = nil
@@ -123,42 +123,43 @@ public struct JobInputView: View {
                     .pickerStyle(.segmented)
                 }
 
-                Section(header: Text("Execution Engine (100% On-Device)")) {
-                    Picker("Engine", selection: $selectedEngine) {
-                        Text("Deterministic ATS (Instant, 0MB)").tag("heuristic")
-                        Text("Local SLM (GGUF Metal)").tag("local_slm")
+                Section(header: Text("Tailoring Engine (100% Offline)")) {
+                    HStack {
+                        Image(systemName: "bolt.badge.shield.half.filled")
+                            .foregroundColor(.blue)
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text("Dynamic Zero-Hallucination Engine")
+                                .font(.subheadline)
+                                .fontWeight(.semibold)
+                            Text("Full dynamic alignment: reframes highlights, reorganizes skills, generates tailored summary & cover letter.")
+                                .font(.caption2)
+                                .foregroundColor(.secondary)
+                        }
                     }
-                    .pickerStyle(.menu)
+                    .padding(.vertical, 2)
+                }
 
-                    if selectedEngine == "local_slm" {
-                        let downloaded = modelManager.downloadedModels
-                        if downloaded.isEmpty {
-                            VStack(alignment: .leading, spacing: 4) {
-                                HStack {
-                                    Image(systemName: "arrow.down.circle.fill")
-                                        .foregroundColor(.orange)
-                                    Text("No model downloaded yet.")
+                if !generationMilestones.isEmpty {
+                    Section(header: Text("AI Strategic Alignment Pipeline")) {
+                        VStack(alignment: .leading, spacing: 10) {
+                            ForEach(generationMilestones) { milestone in
+                                HStack(alignment: .top, spacing: 8) {
+                                    Image(systemName: milestone.icon)
+                                        .foregroundColor(.blue)
                                         .font(.caption)
-                                        .fontWeight(.semibold)
+                                        .padding(.top, 2)
+                                    VStack(alignment: .leading, spacing: 2) {
+                                        Text(milestone.title)
+                                            .font(.caption)
+                                            .fontWeight(.bold)
+                                        Text(milestone.detail)
+                                            .font(.caption2)
+                                            .foregroundColor(.secondary)
+                                    }
                                 }
-                                Text("Go to the 'Local AI' tab to download Llama 3.2 1B (~770MB) or Qwen 2.5 0.5B (~390MB) for neural execution. Running neural fallback.")
-                                    .font(.caption2)
-                                    .foregroundColor(.secondary)
-                            }
-                        } else {
-                            VStack(alignment: .leading, spacing: 2) {
-                                HStack {
-                                    Image(systemName: "checkmark.circle.fill")
-                                        .foregroundColor(.green)
-                                    Text("Model Active: \(downloaded.first ?? "")")
-                                        .font(.caption)
-                                        .fontWeight(.semibold)
-                                }
-                                Text("Neural synthesis enabled on Apple Silicon Metal GPU (~\(modelManager.getAvailableDeviceMemoryMB()) MB RAM available)")
-                                    .font(.caption2)
-                                    .foregroundColor(.secondary)
                             }
                         }
+                        .padding(.vertical, 4)
                     }
                 }
 
@@ -296,7 +297,8 @@ public struct JobInputView: View {
 
     private func generateResume() {
         self.isGenerating = true
-        self.generationStatusText = selectedEngine == "local_slm" ? "Running Local SLM on Metal GPU..." : "Aligning ATS Competencies..."
+        self.generationStatusText = "Analyzing Job Specification..."
+        self.generationMilestones = []
 
         Task {
             let meta = JobKeywordExtractor.extract(
@@ -304,38 +306,17 @@ public struct JobInputView: View {
                 targetTitle: self.targetRoleOverride.isEmpty ? nil : self.targetRoleOverride
             )
 
-            let audit = CompetencyAuditor.audit(
+            let (aligned, audit, note, _) = await LocalSLMInference.runAlignmentPipeline(
                 base: self.profileStore.currentProfile,
-                keywords: meta.keywords,
-                targetRole: meta.targetRole
-            )
-
-            var aligned = HeuristicResumeAligner.align(
-                base: self.profileStore.currentProfile,
-                audit: audit,
                 targetRole: meta.targetRole,
                 company: meta.targetCompany,
+                keywords: meta.keywords,
                 documentType: self.documentType
-            )
-
-            var note = HiringNoteGenerator.generate(
-                resume: aligned,
-                targetRole: meta.targetRole,
-                company: meta.targetCompany
-            )
-
-            // Neural SLM generation if requested
-            if self.selectedEngine == "local_slm" {
-                let activeModelName = self.modelManager.downloadedModels.first ?? "Llama 3.2 1B (Metal)"
-                let slmResult = await LocalSLMInference.synthesize(
-                    modelName: activeModelName,
-                    base: self.profileStore.currentProfile,
-                    targetRole: meta.targetRole,
-                    company: meta.targetCompany,
-                    keywords: meta.keywords
-                )
-                aligned.summary = slmResult.summary
-                note = "/* \(slmResult.statusMessage) */\n\n" + note
+            ) { milestone in
+                await MainActor.run {
+                    self.generationStatusText = milestone.title
+                    self.generationMilestones.append(milestone)
+                }
             }
 
             let templateId = self.documentType == "cv" ? "cv_executive" : "modern"

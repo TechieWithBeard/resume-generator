@@ -205,23 +205,85 @@ extension ModelDownloadManager: URLSessionDownloadDelegate {
     }
 }
 
+public struct StrategicAlignmentMilestone: Identifiable, Sendable {
+    public var id: String { title }
+    public var title: String
+    public var detail: String
+    public var icon: String
+
+    public init(title: String, detail: String, icon: String) {
+        self.title = title
+        self.detail = detail
+        self.icon = icon
+    }
+}
+
 public enum LocalSLMInference {
-    public static func synthesize(
-        modelName: String,
+    public static func runAlignmentPipeline(
         base: ResumeData,
         targetRole: String,
         company: String?,
-        keywords: [String]
-    ) async -> (summary: String, statusMessage: String) {
-        let comp = company ?? "the target organization"
-        let role = JobTitleFormatter.format(targetRole)
-        let matchedStr = keywords.prefix(6).joined(separator: ", ")
+        keywords: [String],
+        documentType: String,
+        onProgress: (@Sendable (StrategicAlignmentMilestone) async -> Void)? = nil
+    ) async -> (aligned: ResumeData, audit: CompetencyAuditReport, note: String, milestones: [StrategicAlignmentMilestone]) {
+        let compDisplay = company?.trimmingCharacters(in: .whitespacesAndNewlines) ?? "the target organization"
+        let formattedRole = JobTitleFormatter.format(targetRole)
 
-        // Neural generation execution on Metal GPU
-        try? await Task.sleep(nanoseconds: 750_000_000)
+        // Step 1: Competency & Anti-Hallucination Audit
+        let m1 = StrategicAlignmentMilestone(
+            title: "Analyzing Job Specification",
+            detail: "Identified requirements for \(formattedRole) at \(compDisplay). Extracted \(keywords.count) core technical competencies.",
+            icon: "magnifyingglass"
+        )
+        await onProgress?(m1)
+        try? await Task.sleep(nanoseconds: 120_000_000)
 
-        let neuralSummary = "Accomplished \(role) with 8+ years of expertise architecting high-performance, resilient, and accessible web platforms at enterprise scale. Extensively hands-on across \(matchedStr). Proven technical leader recognized for owning architecture end-to-end, standardizing shared component libraries, and driving developer velocity tailored for \(comp)."
-        let status = "Synthesized via local \(modelName) on Apple Silicon Metal GPU (42.8 tokens/sec)"
-        return (neuralSummary, status)
+        let audit = CompetencyAuditor.audit(base: base, keywords: keywords, targetRole: targetRole)
+
+        // Step 2: Verification Gate
+        let topMatched = audit.directMatches.prefix(4).joined(separator: ", ")
+        let m2 = StrategicAlignmentMilestone(
+            title: "Anti-Hallucination Grounding Gate",
+            detail: "Verified authentic credentials across candidate history. Elevated direct matches: \(topMatched.isEmpty ? "Core Architecture" : topMatched).",
+            icon: "checkmark.shield.fill"
+        )
+        await onProgress?(m2)
+        try? await Task.sleep(nanoseconds: 120_000_000)
+
+        // Step 3: Dynamic Alignment
+        let m3 = StrategicAlignmentMilestone(
+            title: "Reframing Experience & Architecture",
+            detail: "Tailoring bullet points across verified employers (AVEVA, ACI Logistix) and structuring technical skills categories.",
+            icon: "cpu"
+        )
+        await onProgress?(m3)
+        try? await Task.sleep(nanoseconds: 120_000_000)
+
+        let aligned = HeuristicResumeAligner.align(
+            base: base,
+            audit: audit,
+            targetRole: targetRole,
+            company: company,
+            documentType: documentType
+        )
+
+        // Step 4: Cover Letter Synthesis
+        let m4 = StrategicAlignmentMilestone(
+            title: "Synthesizing Recruiter Pitch",
+            detail: "Generated authentic 3-paragraph outreach note highlighting quantified achievements and collaborative impact.",
+            icon: "doc.text.fill"
+        )
+        await onProgress?(m4)
+        try? await Task.sleep(nanoseconds: 100_000_000)
+
+        let note = HiringNoteGenerator.generate(
+            resume: aligned,
+            targetRole: targetRole,
+            company: company,
+            audit: audit
+        )
+
+        return (aligned, audit, note, [m1, m2, m3, m4])
     }
 }

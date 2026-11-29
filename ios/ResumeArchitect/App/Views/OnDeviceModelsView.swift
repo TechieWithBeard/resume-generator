@@ -192,21 +192,19 @@ public struct OnDeviceModelsView: View {
         self.testInferenceStatus = ""
         self.testInferenceResult = ""
 
-        let activeName = LocalModelRegistry.availableModels.first(where: { $0.id == manager.activeModelId })?.name ?? "Llama 3.2 1B Instruct"
-
         Task {
             let dummyResume = ProfileStore.shared.currentProfile
-            let (summary, status) = await LocalSLMInference.synthesize(
-                modelName: activeName,
+            let (aligned, audit, _, milestones) = await LocalSLMInference.runAlignmentPipeline(
                 base: dummyResume,
-                targetRole: "Staff Software Engineer",
+                targetRole: "Lead UI Engineer",
                 company: "Thermo Fisher Scientific",
-                keywords: ["TypeScript", "Angular", "React", "eCharts", "Architecture", "Microfrontends"]
+                keywords: ["TypeScript", "Angular", "React", "eCharts", "Architecture", "Microfrontends"],
+                documentType: "resume"
             )
 
             await MainActor.run {
-                self.testInferenceResult = summary
-                self.testInferenceStatus = status
+                self.testInferenceResult = aligned.summary
+                self.testInferenceStatus = "100% Dynamic Alignment Complete (Matched: \(audit.directMatches.prefix(4).joined(separator: ", ")))"
                 self.isTestingInference = false
             }
         }
