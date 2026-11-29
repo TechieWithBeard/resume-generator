@@ -8,13 +8,18 @@ public struct MainTabView: View {
     @StateObject private var historyStore = HistoryStore.shared
     @StateObject private var modelManager = ModelDownloadManager.shared
 
-    @State private var currentResume: ResumeData? = nil
+    @State private var currentResume: ResumeData
     @State private var currentAudit: CompetencyAuditReport? = nil
-    @State private var currentScoreReport: ResumeScoreReport? = nil
-    @State private var currentHiringNote: String? = nil
+    @State private var currentScoreReport: ResumeScoreReport
+    @State private var currentHiringNote: String
     @State private var selectedTab: Int = 0
 
-    public init() {}
+    public init() {
+        let base = ProfileStore.shared.currentProfile
+        _currentResume = State(initialValue: base)
+        _currentScoreReport = State(initialValue: ResumeScoreChecker.audit(resume: base, targetRole: base.title, keywords: []))
+        _currentHiringNote = State(initialValue: HiringNoteGenerator.generate(resume: base, targetRole: base.title, company: "Target Employer"))
+    }
 
     public var body: some View {
         TabView(selection: $selectedTab) {
@@ -33,7 +38,7 @@ public struct MainTabView: View {
             .tag(0)
 
             ResumePreviewView(
-                resume: currentResume ?? profileStore.currentProfile,
+                resume: currentResume,
                 scoreReport: currentScoreReport,
                 hiringNote: currentHiringNote
             )
@@ -42,13 +47,11 @@ public struct MainTabView: View {
             }
             .tag(1)
 
-            if let report = currentScoreReport {
-                ScoreBreakdownView(report: report)
-                    .tabItem {
-                        Label("ATS Score", systemImage: "chart.bar.doc.horizontal")
-                    }
-                    .tag(2)
-            }
+            ScoreBreakdownView(report: currentScoreReport)
+                .tabItem {
+                    Label("ATS Score", systemImage: "chart.bar.doc.horizontal")
+                }
+                .tag(2)
 
             OnDeviceModelsView()
                 .tabItem {
@@ -59,7 +62,7 @@ public struct MainTabView: View {
             HistoryListView(
                 onSelectHistory: { item in
                     self.currentResume = item.resumeData
-                    self.currentHiringNote = item.hiringNote
+                    self.currentHiringNote = item.hiringNote ?? ""
                     self.currentScoreReport = ResumeScoreChecker.audit(
                         resume: item.resumeData,
                         targetRole: item.role,

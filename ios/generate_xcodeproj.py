@@ -184,6 +184,8 @@ pbxproj_content = f"""// !$*UTF8*$!
 				TargetAttributes = {{
 					{target_id} = {{
 						CreatedOnToolsVersion = 16.0;
+						DevelopmentTeam = WG4Y3ZVK9U;
+						ProvisioningStyle = Automatic;
 					}};
 				}};
 			}};
@@ -280,6 +282,7 @@ pbxproj_content = f"""// !$*UTF8*$!
 				CODE_SIGN_STYLE = Automatic;
 				CURRENT_PROJECT_VERSION = 1;
 				DEVELOPMENT_ASSET_PATHS = "";
+				DEVELOPMENT_TEAM = WG4Y3ZVK9U;
 				ENABLE_PREVIEWS = YES;
 				GENERATE_INFOPLIST_FILE = NO;
 				INFOPLIST_FILE = App/Info.plist;
@@ -289,7 +292,7 @@ pbxproj_content = f"""// !$*UTF8*$!
 					"@executable_path/Frameworks",
 				);
 				MARKETING_VERSION = 1.0;
-				PRODUCT_BUNDLE_IDENTIFIER = com.techiewithbeard.ResumeArchitect;
+				PRODUCT_BUNDLE_IDENTIFIER = com.vishnu.ResumeArchitect;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SWIFT_EMIT_LOC_STRINGS = YES;
 				SWIFT_VERSION = 5.0;
@@ -304,6 +307,7 @@ pbxproj_content = f"""// !$*UTF8*$!
 				CODE_SIGN_STYLE = Automatic;
 				CURRENT_PROJECT_VERSION = 1;
 				DEVELOPMENT_ASSET_PATHS = "";
+				DEVELOPMENT_TEAM = WG4Y3ZVK9U;
 				ENABLE_PREVIEWS = YES;
 				GENERATE_INFOPLIST_FILE = NO;
 				INFOPLIST_FILE = App/Info.plist;
@@ -313,7 +317,7 @@ pbxproj_content = f"""// !$*UTF8*$!
 					"@executable_path/Frameworks",
 				);
 				MARKETING_VERSION = 1.0;
-				PRODUCT_BUNDLE_IDENTIFIER = com.techiewithbeard.ResumeArchitect;
+				PRODUCT_BUNDLE_IDENTIFIER = com.vishnu.ResumeArchitect;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SWIFT_EMIT_LOC_STRINGS = YES;
 				SWIFT_VERSION = 5.0;

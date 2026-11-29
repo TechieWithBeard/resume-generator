@@ -7,61 +7,61 @@
 	objects = {
 
 /* Begin PBXBuildFile section */
-		045BAD09B80846A48BFF872C /* App/Views/ScoreBreakdownView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3DA8E2CD843A4462964DFF76 /* App/Views/ScoreBreakdownView.swift */; };
-		0495435712BB4F98A4552B41 /* Sources/ResumeArchitectCore/Engine/ResumeScoreChecker.swift in Sources */ = {isa = PBXBuildFile; fileRef = EF3852D92C634BC2A095236C /* Sources/ResumeArchitectCore/Engine/ResumeScoreChecker.swift */; };
-		067DCBF51A044E9E9904B746 /* Sources/ResumeArchitectCore/Engine/HiringNoteGenerator.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9898FAF29BC9477CA19CA718 /* Sources/ResumeArchitectCore/Engine/HiringNoteGenerator.swift */; };
-		072FDF2716E44C22A9EC0074 /* Sources/ResumeArchitectCore/Resources/default_base_resume.json in Resources */ = {isa = PBXBuildFile; fileRef = A05E38BC65A44C3D963EC054 /* Sources/ResumeArchitectCore/Resources/default_base_resume.json */; };
-		0971EB7CCB8F46A2B84FCF3D /* Sources/ResumeArchitectCore/Templates/PDFExporter.swift in Sources */ = {isa = PBXBuildFile; fileRef = C02D53C560C24FF0A9EFDE2B /* Sources/ResumeArchitectCore/Templates/PDFExporter.swift */; };
-		32C88381F42F4847991210BB /* Sources/ResumeArchitectCore/Engine/JobKeywordExtractor.swift in Sources */ = {isa = PBXBuildFile; fileRef = 20EB1F2AAE624E94ADE428AA /* Sources/ResumeArchitectCore/Engine/JobKeywordExtractor.swift */; };
-		3CC35683CA894E6A8F44DC30 /* Sources/ResumeArchitectCore/LLM/OnDeviceLLMEngine.swift in Sources */ = {isa = PBXBuildFile; fileRef = AEC18F47483340589C66458B /* Sources/ResumeArchitectCore/LLM/OnDeviceLLMEngine.swift */; };
-		4D7E3F0581AE4CB09001E177 /* App/Views/HistoryListView.swift in Sources */ = {isa = PBXBuildFile; fileRef = C733582C48F8447E8CFE3DF0 /* App/Views/HistoryListView.swift */; };
-		5E233EF50F0D4A65BA8A2A6C /* Sources/ResumeArchitectCore/Templates/HTMLTemplateEngine.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4ED787DFD9E740AE87FC31CC /* Sources/ResumeArchitectCore/Templates/HTMLTemplateEngine.swift */; };
-		6219F2F9EF574C899A1CD678 /* Sources/ResumeArchitectCore/Engine/CompetencyAuditor.swift in Sources */ = {isa = PBXBuildFile; fileRef = 31E4F57D8A534EFEBDA2E6FE /* Sources/ResumeArchitectCore/Engine/CompetencyAuditor.swift */; };
-		66126D2D28174AE1A3844D67 /* Sources/ResumeArchitectCore/Storage/HistoryStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2992D80796964447B9B80C79 /* Sources/ResumeArchitectCore/Storage/HistoryStore.swift */; };
-		6B735B1C52FA47EDAE493714 /* App/ResumeArchitectApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5453209A13C54023A6E1AF54 /* App/ResumeArchitectApp.swift */; };
-		89E9FC502E434E43B2561B98 /* Sources/ResumeArchitectCore/ResumeArchitectCore.swift in Sources */ = {isa = PBXBuildFile; fileRef = 06EFA69A744944DF9C616F77 /* Sources/ResumeArchitectCore/ResumeArchitectCore.swift */; };
-		8B344A5AEEF345E4AA8F0606 /* App/Views/HiringNoteModalView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7C034681F2B24709860A5A5D /* App/Views/HiringNoteModalView.swift */; };
-		8ED7EAECDBB74967B376F6D8 /* App/Views/OnDeviceModelsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = FE5AF0769ECF4546B24C980B /* App/Views/OnDeviceModelsView.swift */; };
-		935FB6C0744B41738E63237D /* Sources/ResumeArchitectCore/Engine/HeuristicResumeAligner.swift in Sources */ = {isa = PBXBuildFile; fileRef = 098D761ABBC14470B14C650D /* Sources/ResumeArchitectCore/Engine/HeuristicResumeAligner.swift */; };
-		BAB812F8C8B147BA8F6A169A /* App/Utilities/ColorExtensions.swift in Sources */ = {isa = PBXBuildFile; fileRef = FE3785AE17794B19BF5434E7 /* App/Utilities/ColorExtensions.swift */; };
-		C3EF079B56284582B250EE3A /* App/Views/JobInputView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 836625DA2B7A4149A0D22DE2 /* App/Views/JobInputView.swift */; };
-		D0AB5DCD3DC44F8E9C339D16 /* Sources/ResumeArchitectCore/Models/ResumeModels.swift in Sources */ = {isa = PBXBuildFile; fileRef = C40C5CB761B94CBF81C9E670 /* Sources/ResumeArchitectCore/Models/ResumeModels.swift */; };
-		D75C31CBCD39493EA53AAFFF /* App/Views/ProfileEditorView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9604B55B722340DA9BB50953 /* App/Views/ProfileEditorView.swift */; };
-		E56F46413E8D4F19A84F9890 /* App/Views/ResumePreviewView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 648326BC243D4CE38FDBC9A2 /* App/Views/ResumePreviewView.swift */; };
-		F4019FAFED0B443DAA7D270E /* Sources/ResumeArchitectCore/Storage/ProfileStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = C25A6C5393414456A5EDAAC4 /* Sources/ResumeArchitectCore/Storage/ProfileStore.swift */; };
-		FD53C5ED0A804004888D497C /* App/Views/MainTabView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4D6B34C3655F4C038830E4C4 /* App/Views/MainTabView.swift */; };
+		C4E3B7AD67E3422593ADAE03 /* ResumeArchitectApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = A288738799FA42FAA75E34C6 /* ResumeArchitectApp.swift */; };
+		88DF526E893144FCB7BAED84 /* ColorExtensions.swift in Sources */ = {isa = PBXBuildFile; fileRef = BA9761790AD744219831FC21 /* ColorExtensions.swift */; };
+		8E43FA432E76493A8708B67E /* MainTabView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 63484AA811B64FBD9BDAD742 /* MainTabView.swift */; };
+		23828C7E5D094DFE8AB30120 /* ProfileEditorView.swift in Sources */ = {isa = PBXBuildFile; fileRef = E534DA06810E42FEB0A14002 /* ProfileEditorView.swift */; };
+		E49D60EE7498416AA9956A9F /* JobInputView.swift in Sources */ = {isa = PBXBuildFile; fileRef = C94A1CA3C2A04BBFB9FBB048 /* JobInputView.swift */; };
+		691A7FA1DE6E49168456DB75 /* HiringNoteModalView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4D43A3D24DEC437D8FEED6CC /* HiringNoteModalView.swift */; };
+		5B266A1DEB104804BE9D9CD4 /* ScoreBreakdownView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7921CB436CF64B3CA1DF3E40 /* ScoreBreakdownView.swift */; };
+		93A8B6984F4E4F3595DA0C2F /* ResumePreviewView.swift in Sources */ = {isa = PBXBuildFile; fileRef = E8C008A0EFE74886A3414AAB /* ResumePreviewView.swift */; };
+		76ADCB0ABB2240E59539E3AD /* HistoryListView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4FB193048FC3436DAC48C403 /* HistoryListView.swift */; };
+		60F9B1AF3B8344BC99128EB4 /* OnDeviceModelsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6B3BC88B765E45CA93E6F96C /* OnDeviceModelsView.swift */; };
+		A5E4277BA110434EA0AF353B /* ResumeArchitectCore.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5B105895CEA449B29A4595E2 /* ResumeArchitectCore.swift */; };
+		7D669504A43E4417B213AEDF /* OnDeviceLLMEngine.swift in Sources */ = {isa = PBXBuildFile; fileRef = 95B6951FF02440099E711D35 /* OnDeviceLLMEngine.swift */; };
+		54F4B6EF60374660BFBFF1E1 /* ResumeModels.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1D6DEDDB66004D169B0D9918 /* ResumeModels.swift */; };
+		2AE4BC0157274EC1877494B9 /* ProfileStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = A06EEBB8032C459AB4031DDA /* ProfileStore.swift */; };
+		7F842AFFF8C440B7B1F7E1D2 /* HistoryStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6D24B49F58CE4CBDA7FDF199 /* HistoryStore.swift */; };
+		658A7891CD034850A7B24795 /* PDFExporter.swift in Sources */ = {isa = PBXBuildFile; fileRef = D283DB4238A748B48E477793 /* PDFExporter.swift */; };
+		254EC1E12E9D4B6DA7F242EA /* HTMLTemplateEngine.swift in Sources */ = {isa = PBXBuildFile; fileRef = A808005A9DB94D5DB8DE025E /* HTMLTemplateEngine.swift */; };
+		7F5FCD3D2CA54E1EBCAF3AA4 /* JobKeywordExtractor.swift in Sources */ = {isa = PBXBuildFile; fileRef = 96A925D288E140469034DCB9 /* JobKeywordExtractor.swift */; };
+		52DD8BF6E9EA419EB3D7F6E0 /* HiringNoteGenerator.swift in Sources */ = {isa = PBXBuildFile; fileRef = AB47D7BEDC124906AF3D7B40 /* HiringNoteGenerator.swift */; };
+		74C5BE9F3E7F4DF490500100 /* HeuristicResumeAligner.swift in Sources */ = {isa = PBXBuildFile; fileRef = DC17101D1CFF4728BC5D569D /* HeuristicResumeAligner.swift */; };
+		5FCBE15AA1834D01B92F9763 /* ResumeScoreChecker.swift in Sources */ = {isa = PBXBuildFile; fileRef = E023702FF553420EA25C2B36 /* ResumeScoreChecker.swift */; };
+		A1FCA6D8658943ECA9C9108B /* CompetencyAuditor.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6CE23CBC7D614EF1BFB209EF /* CompetencyAuditor.swift */; };
+		F9CBAFBBF83D4697B5DE8D20 /* default_base_resume.json in Resources */ = {isa = PBXBuildFile; fileRef = EB2EDB1F757F49B8916071C8 /* default_base_resume.json */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXFileReference section */
-		06EFA69A744944DF9C616F77 /* Sources/ResumeArchitectCore/ResumeArchitectCore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Sources/ResumeArchitectCore/ResumeArchitectCore.swift; sourceTree = "<group>"; };
-		098D761ABBC14470B14C650D /* Sources/ResumeArchitectCore/Engine/HeuristicResumeAligner.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Sources/ResumeArchitectCore/Engine/HeuristicResumeAligner.swift; sourceTree = "<group>"; };
-		1BE68AC1B4094F3CB4224BA4 /* App/Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = App/Info.plist; sourceTree = "<group>"; };
-		20EB1F2AAE624E94ADE428AA /* Sources/ResumeArchitectCore/Engine/JobKeywordExtractor.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Sources/ResumeArchitectCore/Engine/JobKeywordExtractor.swift; sourceTree = "<group>"; };
-		2992D80796964447B9B80C79 /* Sources/ResumeArchitectCore/Storage/HistoryStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Sources/ResumeArchitectCore/Storage/HistoryStore.swift; sourceTree = "<group>"; };
-		31E4F57D8A534EFEBDA2E6FE /* Sources/ResumeArchitectCore/Engine/CompetencyAuditor.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Sources/ResumeArchitectCore/Engine/CompetencyAuditor.swift; sourceTree = "<group>"; };
-		3DA8E2CD843A4462964DFF76 /* App/Views/ScoreBreakdownView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = App/Views/ScoreBreakdownView.swift; sourceTree = "<group>"; };
-		489E36B2547F4FC48DBD6FE6 /* ResumeArchitect.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = ResumeArchitect.app; sourceTree = BUILT_PRODUCTS_DIR; };
-		4D6B34C3655F4C038830E4C4 /* App/Views/MainTabView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = App/Views/MainTabView.swift; sourceTree = "<group>"; };
-		4ED787DFD9E740AE87FC31CC /* Sources/ResumeArchitectCore/Templates/HTMLTemplateEngine.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Sources/ResumeArchitectCore/Templates/HTMLTemplateEngine.swift; sourceTree = "<group>"; };
-		5453209A13C54023A6E1AF54 /* App/ResumeArchitectApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = App/ResumeArchitectApp.swift; sourceTree = "<group>"; };
-		648326BC243D4CE38FDBC9A2 /* App/Views/ResumePreviewView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = App/Views/ResumePreviewView.swift; sourceTree = "<group>"; };
-		7C034681F2B24709860A5A5D /* App/Views/HiringNoteModalView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = App/Views/HiringNoteModalView.swift; sourceTree = "<group>"; };
-		836625DA2B7A4149A0D22DE2 /* App/Views/JobInputView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = App/Views/JobInputView.swift; sourceTree = "<group>"; };
-		9604B55B722340DA9BB50953 /* App/Views/ProfileEditorView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = App/Views/ProfileEditorView.swift; sourceTree = "<group>"; };
-		9898FAF29BC9477CA19CA718 /* Sources/ResumeArchitectCore/Engine/HiringNoteGenerator.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Sources/ResumeArchitectCore/Engine/HiringNoteGenerator.swift; sourceTree = "<group>"; };
-		A05E38BC65A44C3D963EC054 /* Sources/ResumeArchitectCore/Resources/default_base_resume.json */ = {isa = PBXFileReference; lastKnownFileType = text.json; path = Sources/ResumeArchitectCore/Resources/default_base_resume.json; sourceTree = "<group>"; };
-		AEC18F47483340589C66458B /* Sources/ResumeArchitectCore/LLM/OnDeviceLLMEngine.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Sources/ResumeArchitectCore/LLM/OnDeviceLLMEngine.swift; sourceTree = "<group>"; };
-		C02D53C560C24FF0A9EFDE2B /* Sources/ResumeArchitectCore/Templates/PDFExporter.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Sources/ResumeArchitectCore/Templates/PDFExporter.swift; sourceTree = "<group>"; };
-		C25A6C5393414456A5EDAAC4 /* Sources/ResumeArchitectCore/Storage/ProfileStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Sources/ResumeArchitectCore/Storage/ProfileStore.swift; sourceTree = "<group>"; };
-		C40C5CB761B94CBF81C9E670 /* Sources/ResumeArchitectCore/Models/ResumeModels.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Sources/ResumeArchitectCore/Models/ResumeModels.swift; sourceTree = "<group>"; };
-		C733582C48F8447E8CFE3DF0 /* App/Views/HistoryListView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = App/Views/HistoryListView.swift; sourceTree = "<group>"; };
-		EF3852D92C634BC2A095236C /* Sources/ResumeArchitectCore/Engine/ResumeScoreChecker.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Sources/ResumeArchitectCore/Engine/ResumeScoreChecker.swift; sourceTree = "<group>"; };
-		FE3785AE17794B19BF5434E7 /* App/Utilities/ColorExtensions.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = App/Utilities/ColorExtensions.swift; sourceTree = "<group>"; };
-		FE5AF0769ECF4546B24C980B /* App/Views/OnDeviceModelsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = App/Views/OnDeviceModelsView.swift; sourceTree = "<group>"; };
+		EE408726275D4E95AA6BF15A /* ResumeArchitect.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = ResumeArchitect.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		16784A17E97D4F77AA191321 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = "App/Info.plist"; sourceTree = "<group>"; };
+		A288738799FA42FAA75E34C6 /* ResumeArchitectApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "App/ResumeArchitectApp.swift"; sourceTree = "<group>"; };
+		BA9761790AD744219831FC21 /* ColorExtensions.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "App/Utilities/ColorExtensions.swift"; sourceTree = "<group>"; };
+		63484AA811B64FBD9BDAD742 /* MainTabView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "App/Views/MainTabView.swift"; sourceTree = "<group>"; };
+		E534DA06810E42FEB0A14002 /* ProfileEditorView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "App/Views/ProfileEditorView.swift"; sourceTree = "<group>"; };
+		C94A1CA3C2A04BBFB9FBB048 /* JobInputView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "App/Views/JobInputView.swift"; sourceTree = "<group>"; };
+		4D43A3D24DEC437D8FEED6CC /* HiringNoteModalView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "App/Views/HiringNoteModalView.swift"; sourceTree = "<group>"; };
+		7921CB436CF64B3CA1DF3E40 /* ScoreBreakdownView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "App/Views/ScoreBreakdownView.swift"; sourceTree = "<group>"; };
+		E8C008A0EFE74886A3414AAB /* ResumePreviewView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "App/Views/ResumePreviewView.swift"; sourceTree = "<group>"; };
+		4FB193048FC3436DAC48C403 /* HistoryListView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "App/Views/HistoryListView.swift"; sourceTree = "<group>"; };
+		6B3BC88B765E45CA93E6F96C /* OnDeviceModelsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "App/Views/OnDeviceModelsView.swift"; sourceTree = "<group>"; };
+		5B105895CEA449B29A4595E2 /* ResumeArchitectCore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "Sources/ResumeArchitectCore/ResumeArchitectCore.swift"; sourceTree = "<group>"; };
+		95B6951FF02440099E711D35 /* OnDeviceLLMEngine.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "Sources/ResumeArchitectCore/LLM/OnDeviceLLMEngine.swift"; sourceTree = "<group>"; };
+		1D6DEDDB66004D169B0D9918 /* ResumeModels.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "Sources/ResumeArchitectCore/Models/ResumeModels.swift"; sourceTree = "<group>"; };
+		A06EEBB8032C459AB4031DDA /* ProfileStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "Sources/ResumeArchitectCore/Storage/ProfileStore.swift"; sourceTree = "<group>"; };
+		6D24B49F58CE4CBDA7FDF199 /* HistoryStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "Sources/ResumeArchitectCore/Storage/HistoryStore.swift"; sourceTree = "<group>"; };
+		D283DB4238A748B48E477793 /* PDFExporter.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "Sources/ResumeArchitectCore/Templates/PDFExporter.swift"; sourceTree = "<group>"; };
+		A808005A9DB94D5DB8DE025E /* HTMLTemplateEngine.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "Sources/ResumeArchitectCore/Templates/HTMLTemplateEngine.swift"; sourceTree = "<group>"; };
+		96A925D288E140469034DCB9 /* JobKeywordExtractor.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "Sources/ResumeArchitectCore/Engine/JobKeywordExtractor.swift"; sourceTree = "<group>"; };
+		AB47D7BEDC124906AF3D7B40 /* HiringNoteGenerator.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "Sources/ResumeArchitectCore/Engine/HiringNoteGenerator.swift"; sourceTree = "<group>"; };
+		DC17101D1CFF4728BC5D569D /* HeuristicResumeAligner.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "Sources/ResumeArchitectCore/Engine/HeuristicResumeAligner.swift"; sourceTree = "<group>"; };
+		E023702FF553420EA25C2B36 /* ResumeScoreChecker.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "Sources/ResumeArchitectCore/Engine/ResumeScoreChecker.swift"; sourceTree = "<group>"; };
+		6CE23CBC7D614EF1BFB209EF /* CompetencyAuditor.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "Sources/ResumeArchitectCore/Engine/CompetencyAuditor.swift"; sourceTree = "<group>"; };
+		EB2EDB1F757F49B8916071C8 /* default_base_resume.json */ = {isa = PBXFileReference; lastKnownFileType = text.json; path = "Sources/ResumeArchitectCore/Resources/default_base_resume.json"; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
-		60DF6591E4DC497DA1F866A7 /* Frameworks */ = {
+		3307D9A5FDA3419AB143CF1E /* Frameworks */ = {
 			isa = PBXFrameworksBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
@@ -71,71 +71,71 @@
 /* End PBXFrameworksBuildPhase section */
 
 /* Begin PBXGroup section */
-		0A04CA44011D49B38A0F6B05 /* Resources */ = {
+		C7113D62081C4DF4A19F75FE = {
 			isa = PBXGroup;
 			children = (
-				A05E38BC65A44C3D963EC054 /* Sources/ResumeArchitectCore/Resources/default_base_resume.json */,
+				DA2F8C95FCAE41AEAE54279B /* Sources */,
+				4216B09A0A6E471A95371D5D /* Resources */,
+				16784A17E97D4F77AA191321 /* Info.plist */,
+				81BB476921C442B1A301B52F /* Products */,
 			);
-			name = Resources;
 			sourceTree = "<group>";
 		};
-		0DE0748C7E97424594872CA0 /* Sources */ = {
+		81BB476921C442B1A301B52F /* Products */ = {
 			isa = PBXGroup;
 			children = (
-				5453209A13C54023A6E1AF54 /* App/ResumeArchitectApp.swift */,
-				FE3785AE17794B19BF5434E7 /* App/Utilities/ColorExtensions.swift */,
-				4D6B34C3655F4C038830E4C4 /* App/Views/MainTabView.swift */,
-				9604B55B722340DA9BB50953 /* App/Views/ProfileEditorView.swift */,
-				836625DA2B7A4149A0D22DE2 /* App/Views/JobInputView.swift */,
-				7C034681F2B24709860A5A5D /* App/Views/HiringNoteModalView.swift */,
-				3DA8E2CD843A4462964DFF76 /* App/Views/ScoreBreakdownView.swift */,
-				648326BC243D4CE38FDBC9A2 /* App/Views/ResumePreviewView.swift */,
-				C733582C48F8447E8CFE3DF0 /* App/Views/HistoryListView.swift */,
-				FE5AF0769ECF4546B24C980B /* App/Views/OnDeviceModelsView.swift */,
-				06EFA69A744944DF9C616F77 /* Sources/ResumeArchitectCore/ResumeArchitectCore.swift */,
-				AEC18F47483340589C66458B /* Sources/ResumeArchitectCore/LLM/OnDeviceLLMEngine.swift */,
-				C40C5CB761B94CBF81C9E670 /* Sources/ResumeArchitectCore/Models/ResumeModels.swift */,
-				C25A6C5393414456A5EDAAC4 /* Sources/ResumeArchitectCore/Storage/ProfileStore.swift */,
-				2992D80796964447B9B80C79 /* Sources/ResumeArchitectCore/Storage/HistoryStore.swift */,
-				C02D53C560C24FF0A9EFDE2B /* Sources/ResumeArchitectCore/Templates/PDFExporter.swift */,
-				4ED787DFD9E740AE87FC31CC /* Sources/ResumeArchitectCore/Templates/HTMLTemplateEngine.swift */,
-				20EB1F2AAE624E94ADE428AA /* Sources/ResumeArchitectCore/Engine/JobKeywordExtractor.swift */,
-				9898FAF29BC9477CA19CA718 /* Sources/ResumeArchitectCore/Engine/HiringNoteGenerator.swift */,
-				098D761ABBC14470B14C650D /* Sources/ResumeArchitectCore/Engine/HeuristicResumeAligner.swift */,
-				EF3852D92C634BC2A095236C /* Sources/ResumeArchitectCore/Engine/ResumeScoreChecker.swift */,
-				31E4F57D8A534EFEBDA2E6FE /* Sources/ResumeArchitectCore/Engine/CompetencyAuditor.swift */,
+				EE408726275D4E95AA6BF15A /* ResumeArchitect.app */,
+			);
+			name = Products;
+			sourceTree = "<group>";
+		};
+		DA2F8C95FCAE41AEAE54279B /* Sources */ = {
+			isa = PBXGroup;
+			children = (
+				A288738799FA42FAA75E34C6 /* ResumeArchitectApp.swift */,
+				BA9761790AD744219831FC21 /* ColorExtensions.swift */,
+				63484AA811B64FBD9BDAD742 /* MainTabView.swift */,
+				E534DA06810E42FEB0A14002 /* ProfileEditorView.swift */,
+				C94A1CA3C2A04BBFB9FBB048 /* JobInputView.swift */,
+				4D43A3D24DEC437D8FEED6CC /* HiringNoteModalView.swift */,
+				7921CB436CF64B3CA1DF3E40 /* ScoreBreakdownView.swift */,
+				E8C008A0EFE74886A3414AAB /* ResumePreviewView.swift */,
+				4FB193048FC3436DAC48C403 /* HistoryListView.swift */,
+				6B3BC88B765E45CA93E6F96C /* OnDeviceModelsView.swift */,
+				5B105895CEA449B29A4595E2 /* ResumeArchitectCore.swift */,
+				95B6951FF02440099E711D35 /* OnDeviceLLMEngine.swift */,
+				1D6DEDDB66004D169B0D9918 /* ResumeModels.swift */,
+				A06EEBB8032C459AB4031DDA /* ProfileStore.swift */,
+				6D24B49F58CE4CBDA7FDF199 /* HistoryStore.swift */,
+				D283DB4238A748B48E477793 /* PDFExporter.swift */,
+				A808005A9DB94D5DB8DE025E /* HTMLTemplateEngine.swift */,
+				96A925D288E140469034DCB9 /* JobKeywordExtractor.swift */,
+				AB47D7BEDC124906AF3D7B40 /* HiringNoteGenerator.swift */,
+				DC17101D1CFF4728BC5D569D /* HeuristicResumeAligner.swift */,
+				E023702FF553420EA25C2B36 /* ResumeScoreChecker.swift */,
+				6CE23CBC7D614EF1BFB209EF /* CompetencyAuditor.swift */,
 			);
 			name = Sources;
 			sourceTree = "<group>";
 		};
-		B780BA091E764C998D89DDAF = {
+		4216B09A0A6E471A95371D5D /* Resources */ = {
 			isa = PBXGroup;
 			children = (
-				0DE0748C7E97424594872CA0 /* Sources */,
-				0A04CA44011D49B38A0F6B05 /* Resources */,
-				1BE68AC1B4094F3CB4224BA4 /* App/Info.plist */,
-				ED0F8E74B5264ED19DFFB9C8 /* Products */,
+				EB2EDB1F757F49B8916071C8 /* default_base_resume.json */,
 			);
-			sourceTree = "<group>";
-		};
-		ED0F8E74B5264ED19DFFB9C8 /* Products */ = {
-			isa = PBXGroup;
-			children = (
-				489E36B2547F4FC48DBD6FE6 /* ResumeArchitect.app */,
-			);
-			name = Products;
+			name = Resources;
 			sourceTree = "<group>";
 		};
 /* End PBXGroup section */
 
 /* Begin PBXNativeTarget section */
-		D0C1DED3673F457CA705A5C3 /* ResumeArchitect */ = {
+		810BCCB808494019B211E663 /* ResumeArchitect */ = {
 			isa = PBXNativeTarget;
-			buildConfigurationList = 66E56EFD79EB4D498311B7E1 /* Build configuration list for PBXNativeTarget "ResumeArchitect" */;
+			buildConfigurationList = 22FFBC00C76B48C4A7DFC0BF /* Build configuration list for PBXNativeTarget "ResumeArchitect" */;
 			buildPhases = (
-				F92083B6A4D54882B8726232 /* Sources */,
-				60DF6591E4DC497DA1F866A7 /* Frameworks */,
-				DCFA2D44A86F4389919BFA5A /* Resources */,
+				099E6160AE8F46A599D26AE7 /* Sources */,
+				3307D9A5FDA3419AB143CF1E /* Frameworks */,
+				525E833E32BE41928902A92D /* Resources */,
 			);
 			buildRules = (
 			);
@@ -143,24 +143,26 @@
 			);
 			name = ResumeArchitect;
 			productName = ResumeArchitect;
-			productReference = 489E36B2547F4FC48DBD6FE6 /* ResumeArchitect.app */;
+			productReference = EE408726275D4E95AA6BF15A /* ResumeArchitect.app */;
 			productType = "com.apple.product-type.application";
 		};
 /* End PBXNativeTarget section */
 
 /* Begin PBXProject section */
-		8817A58E18484EC58ACDF82E /* Project object */ = {
+		574455328DCD44D2B5BEB93F /* Project object */ = {
 			isa = PBXProject;
 			attributes = {
 				BuildIndependentTargetsInParallel = 1;
 				LastUpgradeCheck = 1600;
 				TargetAttributes = {
-					D0C1DED3673F457CA705A5C3 = {
+					810BCCB808494019B211E663 = {
 						CreatedOnToolsVersion = 16.0;
+						DevelopmentTeam = WG4Y3ZVK9U;
+						ProvisioningStyle = Automatic;
 					};
 				};
 			};
-			buildConfigurationList = FBA42AFA33394CFFA85BF79F /* Build configuration list for PBXProject "ResumeArchitect" */;
+			buildConfigurationList = 21E94C9E81104868949884F7 /* Build configuration list for PBXProject "ResumeArchitect" */;
 			compatibilityVersion = "Xcode 14.0";
 			developmentRegion = en;
 			hasScannedForEncodings = 0;
@@ -168,105 +170,61 @@
 				en,
 				Base,
 			);
-			mainGroup = B780BA091E764C998D89DDAF;
-			productRefGroup = ED0F8E74B5264ED19DFFB9C8 /* Products */;
+			mainGroup = C7113D62081C4DF4A19F75FE;
+			productRefGroup = 81BB476921C442B1A301B52F /* Products */;
 			projectDirPath = "";
 			projectRoot = "";
 			targets = (
-				D0C1DED3673F457CA705A5C3 /* ResumeArchitect */,
+				810BCCB808494019B211E663 /* ResumeArchitect */,
 			);
 		};
 /* End PBXProject section */
 
 /* Begin PBXResourcesBuildPhase section */
-		DCFA2D44A86F4389919BFA5A /* Resources */ = {
+		525E833E32BE41928902A92D /* Resources */ = {
 			isa = PBXResourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
-				072FDF2716E44C22A9EC0074 /* Sources/ResumeArchitectCore/Resources/default_base_resume.json in Resources */,
+				F9CBAFBBF83D4697B5DE8D20 /* default_base_resume.json in Resources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
 /* End PBXResourcesBuildPhase section */
 
 /* Begin PBXSourcesBuildPhase section */
-		F92083B6A4D54882B8726232 /* Sources */ = {
+		099E6160AE8F46A599D26AE7 /* Sources */ = {
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
-				6B735B1C52FA47EDAE493714 /* App/ResumeArchitectApp.swift in Sources */,
-				BAB812F8C8B147BA8F6A169A /* App/Utilities/ColorExtensions.swift in Sources */,
-				FD53C5ED0A804004888D497C /* App/Views/MainTabView.swift in Sources */,
-				D75C31CBCD39493EA53AAFFF /* App/Views/ProfileEditorView.swift in Sources */,
-				C3EF079B56284582B250EE3A /* App/Views/JobInputView.swift in Sources */,
-				8B344A5AEEF345E4AA8F0606 /* App/Views/HiringNoteModalView.swift in Sources */,
-				045BAD09B80846A48BFF872C /* App/Views/ScoreBreakdownView.swift in Sources */,
-				E56F46413E8D4F19A84F9890 /* App/Views/ResumePreviewView.swift in Sources */,
-				4D7E3F0581AE4CB09001E177 /* App/Views/HistoryListView.swift in Sources */,
-				8ED7EAECDBB74967B376F6D8 /* App/Views/OnDeviceModelsView.swift in Sources */,
-				89E9FC502E434E43B2561B98 /* Sources/ResumeArchitectCore/ResumeArchitectCore.swift in Sources */,
-				3CC35683CA894E6A8F44DC30 /* Sources/ResumeArchitectCore/LLM/OnDeviceLLMEngine.swift in Sources */,
-				D0AB5DCD3DC44F8E9C339D16 /* Sources/ResumeArchitectCore/Models/ResumeModels.swift in Sources */,
-				F4019FAFED0B443DAA7D270E /* Sources/ResumeArchitectCore/Storage/ProfileStore.swift in Sources */,
-				66126D2D28174AE1A3844D67 /* Sources/ResumeArchitectCore/Storage/HistoryStore.swift in Sources */,
-				0971EB7CCB8F46A2B84FCF3D /* Sources/ResumeArchitectCore/Templates/PDFExporter.swift in Sources */,
-				5E233EF50F0D4A65BA8A2A6C /* Sources/ResumeArchitectCore/Templates/HTMLTemplateEngine.swift in Sources */,
-				32C88381F42F4847991210BB /* Sources/ResumeArchitectCore/Engine/JobKeywordExtractor.swift in Sources */,
-				067DCBF51A044E9E9904B746 /* Sources/ResumeArchitectCore/Engine/HiringNoteGenerator.swift in Sources */,
-				935FB6C0744B41738E63237D /* Sources/ResumeArchitectCore/Engine/HeuristicResumeAligner.swift in Sources */,
-				0495435712BB4F98A4552B41 /* Sources/ResumeArchitectCore/Engine/ResumeScoreChecker.swift in Sources */,
-				6219F2F9EF574C899A1CD678 /* Sources/ResumeArchitectCore/Engine/CompetencyAuditor.swift in Sources */,
+				C4E3B7AD67E3422593ADAE03 /* ResumeArchitectApp.swift in Sources */,
+				88DF526E893144FCB7BAED84 /* ColorExtensions.swift in Sources */,
+				8E43FA432E76493A8708B67E /* MainTabView.swift in Sources */,
+				23828C7E5D094DFE8AB30120 /* ProfileEditorView.swift in Sources */,
+				E49D60EE7498416AA9956A9F /* JobInputView.swift in Sources */,
+				691A7FA1DE6E49168456DB75 /* HiringNoteModalView.swift in Sources */,
+				5B266A1DEB104804BE9D9CD4 /* ScoreBreakdownView.swift in Sources */,
+				93A8B6984F4E4F3595DA0C2F /* ResumePreviewView.swift in Sources */,
+				76ADCB0ABB2240E59539E3AD /* HistoryListView.swift in Sources */,
+				60F9B1AF3B8344BC99128EB4 /* OnDeviceModelsView.swift in Sources */,
+				A5E4277BA110434EA0AF353B /* ResumeArchitectCore.swift in Sources */,
+				7D669504A43E4417B213AEDF /* OnDeviceLLMEngine.swift in Sources */,
+				54F4B6EF60374660BFBFF1E1 /* ResumeModels.swift in Sources */,
+				2AE4BC0157274EC1877494B9 /* ProfileStore.swift in Sources */,
+				7F842AFFF8C440B7B1F7E1D2 /* HistoryStore.swift in Sources */,
+				658A7891CD034850A7B24795 /* PDFExporter.swift in Sources */,
+				254EC1E12E9D4B6DA7F242EA /* HTMLTemplateEngine.swift in Sources */,
+				7F5FCD3D2CA54E1EBCAF3AA4 /* JobKeywordExtractor.swift in Sources */,
+				52DD8BF6E9EA419EB3D7F6E0 /* HiringNoteGenerator.swift in Sources */,
+				74C5BE9F3E7F4DF490500100 /* HeuristicResumeAligner.swift in Sources */,
+				5FCBE15AA1834D01B92F9763 /* ResumeScoreChecker.swift in Sources */,
+				A1FCA6D8658943ECA9C9108B /* CompetencyAuditor.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
 /* End PBXSourcesBuildPhase section */
 
 /* Begin XCBuildConfiguration section */
-		2D42C4E7F8434CABBD1B7040 /* Release */ = {
-			isa = XCBuildConfiguration;
-			buildSettings = {
-				ALWAYS_SEARCH_USER_PATHS = NO;
-				CLANG_ANALYZER_NONNULL = YES;
-				CLANG_CXX_LANGUAGE_STANDARD = "gnu++20";
-				CLANG_ENABLE_MODULES = YES;
-				CLANG_ENABLE_OBJC_ARC = YES;
-				ENABLE_NS_ASSERTIONS = NO;
-				GCC_OPTIMIZATION_LEVEL = s;
-				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
-				MTL_ENABLE_DEBUG_INFO = NO;
-				SDKROOT = iphoneos;
-				SWIFT_COMPILATION_MODE = wholemodule;
-				SWIFT_OPTIMIZATION_LEVEL = "-O";
-				SWIFT_VERSION = 5.0;
-				VALIDATE_PRODUCT = YES;
-			};
-			name = Release;
-		};
-		87338A2F5D4544329CBB04FA /* Release */ = {
-			isa = XCBuildConfiguration;
-			buildSettings = {
-				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
-				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 1;
-				DEVELOPMENT_ASSET_PATHS = "";
-				ENABLE_PREVIEWS = YES;
-				GENERATE_INFOPLIST_FILE = NO;
-				INFOPLIST_FILE = App/Info.plist;
-				INFOPLIST_KEY_CFBundleDisplayName = ResumeArchitect;
-				LD_RUNPATH_SEARCH_PATHS = (
-					"$(inherited)",
-					"@executable_path/Frameworks",
-				);
-				MARKETING_VERSION = 1.0;
-				PRODUCT_BUNDLE_IDENTIFIER = com.techiewithbeard.ResumeArchitect;
-				PRODUCT_NAME = "$(TARGET_NAME)";
-				SWIFT_EMIT_LOC_STRINGS = YES;
-				SWIFT_VERSION = 5.0;
-				TARGETED_DEVICE_FAMILY = "1,2";
-			};
-			name = Release;
-		};
-		BF2A7D82408D4C6381A58557 /* Debug */ = {
+		60F27748A84942C1A304EB7F /* Debug */ = {
 			isa = XCBuildConfiguration;
 			buildSettings = {
 				ALWAYS_SEARCH_USER_PATHS = NO;
@@ -291,7 +249,27 @@
 			};
 			name = Debug;
 		};
-		EE248F0A2D4F4C6980DF8968 /* Debug */ = {
+		C8AEBBB5EE474641A255626F /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				CLANG_ANALYZER_NONNULL = YES;
+				CLANG_CXX_LANGUAGE_STANDARD = "gnu++20";
+				CLANG_ENABLE_MODULES = YES;
+				CLANG_ENABLE_OBJC_ARC = YES;
+				ENABLE_NS_ASSERTIONS = NO;
+				GCC_OPTIMIZATION_LEVEL = s;
+				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
+				MTL_ENABLE_DEBUG_INFO = NO;
+				SDKROOT = iphoneos;
+				SWIFT_COMPILATION_MODE = wholemodule;
+				SWIFT_OPTIMIZATION_LEVEL = "-O";
+				SWIFT_VERSION = 5.0;
+				VALIDATE_PRODUCT = YES;
+			};
+			name = Release;
+		};
+		07DD29BFC5F04DF29115D52A /* Debug */ = {
 			isa = XCBuildConfiguration;
 			buildSettings = {
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
@@ -308,7 +286,7 @@
 					"@executable_path/Frameworks",
 				);
 				MARKETING_VERSION = 1.0;
-				PRODUCT_BUNDLE_IDENTIFIER = com.techiewithbeard.ResumeArchitect;
+				PRODUCT_BUNDLE_IDENTIFIER = com.vishnu.ResumeArchitect;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SWIFT_EMIT_LOC_STRINGS = YES;
 				SWIFT_VERSION = 5.0;
@@ -316,28 +294,54 @@
 			};
 			name = Debug;
 		};
+		D33B203558F846328AFCBB98 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				DEVELOPMENT_ASSET_PATHS = "";
+				DEVELOPMENT_TEAM = WG4Y3ZVK9U;
+				ENABLE_PREVIEWS = YES;
+				GENERATE_INFOPLIST_FILE = NO;
+				INFOPLIST_FILE = App/Info.plist;
+				INFOPLIST_KEY_CFBundleDisplayName = ResumeArchitect;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+				);
+				MARKETING_VERSION = 1.0;
+				PRODUCT_BUNDLE_IDENTIFIER = com.vishnu.ResumeArchitect;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SWIFT_EMIT_LOC_STRINGS = YES;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = Release;
+		};
 /* End XCBuildConfiguration section */
 
 /* Begin XCConfigurationList section */
-		66E56EFD79EB4D498311B7E1 /* Build configuration list for PBXNativeTarget "ResumeArchitect" */ = {
+		21E94C9E81104868949884F7 /* Build configuration list for PBXProject "ResumeArchitect" */ = {
 			isa = XCConfigurationList;
 			buildConfigurations = (
-				EE248F0A2D4F4C6980DF8968 /* Debug */,
-				87338A2F5D4544329CBB04FA /* Release */,
+				60F27748A84942C1A304EB7F /* Debug */,
+				C8AEBBB5EE474641A255626F /* Release */,
 			);
 			defaultConfigurationIsVisible = 0;
 			defaultConfigurationName = Release;
 		};
-		FBA42AFA33394CFFA85BF79F /* Build configuration list for PBXProject "ResumeArchitect" */ = {
+		22FFBC00C76B48C4A7DFC0BF /* Build configuration list for PBXNativeTarget "ResumeArchitect" */ = {
 			isa = XCConfigurationList;
 			buildConfigurations = (
-				BF2A7D82408D4C6381A58557 /* Debug */,
-				2D42C4E7F8434CABBD1B7040 /* Release */,
+				07DD29BFC5F04DF29115D52A /* Debug */,
+				D33B203558F846328AFCBB98 /* Release */,
 			);
 			defaultConfigurationIsVisible = 0;
 			defaultConfigurationName = Release;
 		};
 /* End XCConfigurationList section */
+
 	};
-	rootObject = 8817A58E18484EC58ACDF82E /* Project object */;
+	rootObject = 574455328DCD44D2B5BEB93F /* Project object */;
 }
