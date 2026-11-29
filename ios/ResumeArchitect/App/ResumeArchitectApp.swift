@@ -1,5 +1,4 @@
 import SwiftUI
-import ResumeArchitectCore
 
 @main
 struct ResumeArchitectApp: App {
