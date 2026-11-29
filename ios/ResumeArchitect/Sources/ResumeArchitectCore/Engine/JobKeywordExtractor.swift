@@ -82,6 +82,29 @@ public enum JobKeywordExtractor {
             }
         }
 
+        // Dutch technical concept extraction
+        let dutchTechConcepts: [(pattern: String, name: String)] = [
+            ("state\\s+management", "State Management"),
+            ("componentstructuur|componenten", "Component Architecture"),
+            ("herbruikbaarheid|herbruikbaar", "Reusable Components"),
+            ("onderhoudbaar|onderhoudbaarheid", "Code Maintainability"),
+            ("oude en nieuwe code|codebase waarin oude en nieuwe", "Legacy Codebase Modernization"),
+            ("openbare websites|gebruikersinterface", "Public Web Platforms"),
+            ("ux-specialisten", "UI/UX Collaboration"),
+            ("backenddevelopers", "Backend & REST Integration"),
+            ("recente versies", "Modern Angular (Recent Versions)")
+        ]
+        for concept in dutchTechConcepts {
+            if let regex = try? NSRegularExpression(pattern: "(?i)\\b\(concept.pattern)\\b") {
+                let range = NSRange(jobText.startIndex..., in: jobText)
+                if regex.firstMatch(in: jobText, range: range) != nil {
+                    if !foundTech.contains(concept.name) {
+                        foundTech.append(concept.name)
+                    }
+                }
+            }
+        }
+
         // Dynamic requirement extraction
         let dynamicPatterns = [
             "(?i)\\bproficient\\s+in\\s+([^\\.\\n\\r]+)",
@@ -137,7 +160,39 @@ public enum JobKeywordExtractor {
             }
         }
 
-        // Priority 0b: "As part of the <Company> team / organization"
+        // Priority 0a (Dutch): "Over <Company>" (e.g. "Over Dienst Uitvoering Onderwijs (DUO)")
+        if company == nil {
+            if let dutchAboutRegex = try? NSRegularExpression(pattern: "(?i)\\b(?:Over|About)\\s+([A-Z][A-Za-z0-9\\.\\s&\\(\\)\\/]+?)(?:\\s*(?:\\n|—|–|-|\\||,|\\.|\\:|$))") {
+                let range = NSRange(jobText.startIndex..., in: jobText)
+                if let match = dutchAboutRegex.firstMatch(in: jobText, range: range), match.numberOfRanges > 1 {
+                    if let r = Range(match.range(at: 1), in: jobText) {
+                        let cand = String(jobText[r]).trimmingCharacters(in: .whitespacesAndNewlines)
+                        let forbidden = ["het werk", "de functie", "ons", "jouw rol", "de rol", "de organisatie", "onze organisatie", "the job", "the role", "our team"]
+                        if !forbidden.contains(cand.lowercased()) && cand.count > 1 && cand.count <= 50 && cand.split(separator: " ").count <= 6 {
+                            company = cand
+                        }
+                    }
+                }
+            }
+        }
+
+        // Priority 0b (Dutch): "Als <Role> bij (de) <Company>" or "werken bij <Company>"
+        if company == nil {
+            if let bijRegex = try? NSRegularExpression(pattern: "(?i)\\b(?:als\\s+[A-Za-z\\s]+?\\s+bij|werken?\\s+bij|werkzaam\\s+bij)\\s+(?:de\\s+)?([A-Z][A-Za-z0-9\\.\\s&\\(\\)\\/]+?)(?:\\s+werk|\\s*,|\\s*\\.|\\s*\\n|\\s+zoek|\\s+in\\b|$)") {
+                let range = NSRange(jobText.startIndex..., in: jobText)
+                if let match = bijRegex.firstMatch(in: jobText, range: range), match.numberOfRanges > 1 {
+                    if let r = Range(match.range(at: 1), in: jobText) {
+                        let cand = String(jobText[r]).trimmingCharacters(in: .whitespacesAndNewlines)
+                        let forbidden = ["het", "een", "ons", "elkaar"]
+                        if !forbidden.contains(cand.lowercased()) && cand.count > 1 && cand.count <= 50 && cand.split(separator: " ").count <= 6 {
+                            company = cand
+                        }
+                    }
+                }
+            }
+        }
+
+        // Priority 0c: "As part of the <Company> team / organization"
         if company == nil {
             if let partRegex = try? NSRegularExpression(pattern: "(?i)\\bas\\s+part\\s+of\\s+(?:the\\s+)?([A-Z][A-Za-z0-9\\.\\s&]+?)\\s+(?:team|organization|org|family|group|business|company)\\b") {
                 let range = NSRange(jobText.startIndex..., in: jobText)
@@ -224,24 +279,44 @@ public enum JobKeywordExtractor {
         var location: String? = nil
         let knownLocs = [
             "Bangalore", "Bengaluru", "Hyderabad", "Pune", "Mumbai", "Chennai", "Delhi", "Noida", "Gurgaon", "India",
-            "Amsterdam", "Utrecht", "Rotterdam", "Netherlands", "Berlin", "Munich", "Frankfurt", "Germany",
-            "London", "UK", "United Kingdom", "Dublin", "Ireland", "San Francisco", "Austin", "New York", "Remote"
+            "Amsterdam", "Utrecht", "Rotterdam", "Groningen", "Den Haag", "The Hague", "Nederland", "duo.nl", "Rijksoverheid", "Netherlands",
+            "Berlin", "Munich", "Frankfurt", "Germany", "London", "UK", "United Kingdom", "Dublin", "Ireland",
+            "San Francisco", "Austin", "New York", "Remote"
         ]
 
-        let lines = jobText.components(separatedBy: .newlines).prefix(6)
+        let lines = jobText.components(separatedBy: .newlines).prefix(8)
         for line in lines {
             let cleanL = line.trimmingCharacters(in: CharacterSet(charactersIn: "—–-|:•,; \t\n"))
             for kl in knownLocs {
                 if cleanL.lowercased() == kl.lowercased() || cleanL.localizedCaseInsensitiveContains(kl) {
-                    location = kl
+                    location = (["nederland", "duo.nl", "rijksoverheid"].contains(kl.lowercased())) ? "Netherlands" : kl
                     break
                 }
             }
             if location != nil { break }
         }
 
+        if location == nil {
+            if jobText.localizedCaseInsensitiveContains("nederland") || jobText.localizedCaseInsensitiveContains("duo.nl") || jobText.localizedCaseInsensitiveContains("rijksoverheid") {
+                location = "Netherlands"
+            }
+        }
+
         // 4. Target Role Extraction
         var role = targetTitle
+
+        // Priority 1: Dutch "Als <Role> bij" pattern
+        if role == nil || role?.isEmpty == true {
+            if let alsRoleRegex = try? NSRegularExpression(pattern: "(?i)\\bals\\s+((?:Senior|Medior|Junior|Lead)?\\s*(?:Frontend|Front-end|Backend|Back-end|Full\\s*Stack|Software|UI/UX|UI|Web)?\\s*(?:Developer|Engineer|Architect|Ontwikkelaar)\\s*(?:Angular|React|Vue)?)\\s+bij\\s+") {
+                let range = NSRange(jobText.startIndex..., in: jobText)
+                if let match = alsRoleRegex.firstMatch(in: jobText, range: range), match.numberOfRanges > 1 {
+                    if let r = Range(match.range(at: 1), in: jobText) {
+                        role = String(jobText[r]).trimmingCharacters(in: .whitespacesAndNewlines)
+                    }
+                }
+            }
+        }
+
         if role == nil || role?.isEmpty == true {
             for line in lines {
                 let cleanL = line.trimmingCharacters(in: CharacterSet(charactersIn: "—–-|:•,; \t\n"))
@@ -258,7 +333,7 @@ public enum JobKeywordExtractor {
             }
 
             if role == nil {
-                if let roleRegex = try? NSRegularExpression(pattern: "((?:Senior|Staff|Lead|Principal|Junior|Mid|Head of)?\\s*(?:Frontend|Front-end|Backend|Back-end|Full\\s*Stack|Software|UI/UX|UI|Web|Platform|Embedded|Firmware|Mobile|iOS|Android|DevOps|Systems)\\s*(?:Angular|React|Vue)?\\s*(?:Engineer|Developer|Architect|Lead))", options: [.caseInsensitive]) {
+                if let roleRegex = try? NSRegularExpression(pattern: "((?:Senior|Staff|Lead|Principal|Junior|Medior|Mid|Head of)?\\s*(?:Frontend|Front-end|Backend|Back-end|Full\\s*Stack|Software|UI/UX|UI|Web|Platform|Embedded|Firmware|Mobile|iOS|Android|DevOps|Systems)\\s*(?:Angular|React|Vue)?\\s*(?:Engineer|Developer|Architect|Lead|Ontwikkelaar)(?:\\s*(?:Angular|React|Vue))?)", options: [.caseInsensitive]) {
                     let range = NSRange(jobText.startIndex..., in: jobText)
                     if let match = roleRegex.firstMatch(in: jobText, range: range), let r = Range(match.range(at: 1), in: jobText) {
                         role = String(jobText[r]).trimmingCharacters(in: .whitespacesAndNewlines)

@@ -80,6 +80,35 @@ public struct JobInputView: View {
             - Drive performance optimization, accessibility (WCAG), and modern design systems.
             - Provide architectural guidance and mentorship to senior engineers.
             """
+        ),
+        (
+            label: "DUO (Frontend Angular)",
+            company: "Dienst Uitvoering Onderwijs (DUO)",
+            role: "Frontend Developer Angular",
+            text: """
+            Dit ga je doen
+
+            Als Frontend Developer Angular bij de Dienst Uitvoering Onderwijs (DUO) werk je aan applicaties en websites waar bezoekers en collega’s dagelijks op vertrouwen. Je bouwt nieuwe functionaliteit, maar kijkt ook kritisch naar wat er al is en hoe dat beter kan. Juist die combinatie van bouwen, verbeteren en structureren maakt dit werk interessant als je je verder wilt ontwikkelen in je vak of vanuit je ervaring richting wilt geven aan de frontend.
+
+            Jouw rol
+
+            Je werkt aan openbare websites en applicaties die bezoekers ondersteunen bij verschillende processen rondom duo.nl, een belangrijke digitale ingang van DUO. Deze omgeving wordt dagelijks intensief gebruikt, waardoor een duidelijke, gebruiksvriendelijke en betrouwbare gebruikersinterface (UI) essentieel is.
+
+            Als Frontend Developer Angular bouw je nieuwe Angular-applicaties en denk je tegelijkertijd mee over hoe de frontend slimmer en consistenter kan worden ingericht, van componentstructuur tot state management.
+
+            Concreet betekent dat:
+            - Je ontwikkelt nieuwe applicaties in Angular.
+            - Je maakt bestaande code overzichtelijker en beter onderhoudbaar.
+            - Je werkt samen met UX-specialisten, backenddevelopers en andere frontenddevelopers.
+
+            Afhankelijk van je ervaring verschuift je rol. Als medior neem je steeds meer verantwoordelijkheid voor je werkzaamheden en de kwaliteit van de code, terwijl je als senior ook richting geeft aan technische keuzes op het gebied van structuur, aanpak en kwaliteit.
+
+            Dit vragen wij:
+            - Ervaring met Angular, bij voorkeur met recente versies.
+            - Kennis van hoe je een frontend onderhoudbaar opbouwt, met aandacht voor componenten, structuur en herbruikbaarheid.
+            - Ervaring met het werken in een codebase waarin oude en nieuwe code naast elkaar bestaan.
+            - Het vermogen om mee te denken over hoe bestaande oplossingen technisch beter kunnen.
+            """
         )
     ]
 

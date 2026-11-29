@@ -35,7 +35,9 @@ public enum CompetencyAuditor {
                 "web services", "web services platforms", "responsive web design",
                 "cross-browser compatibility", "browser compatibility", "spa", "single-page applications",
                 "reusable components", "reusable component design", "modular architecture",
-                "css grid", "flexbox", "scss", "sass", "scss/sass", "responsive ui", "adaptive ui"
+                "css grid", "flexbox", "scss", "sass", "scss/sass", "responsive ui", "adaptive ui",
+                "state management", "component architecture", "code maintainability", "legacy modernization",
+                "legacy codebase modernization", "public web platforms", "ui/ux collaboration", "modern angular"
             ]
             if webStandards.contains(sLow) || webStandards.contains(sClean) {
                 return true

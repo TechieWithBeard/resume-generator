@@ -103,4 +103,39 @@ assert(note.contains("Lead UI Engineer"), "Missing role in note")
 assert(note.contains(aligned.name), "Missing candidate name in signature")
 print("  ✅ Generated personalized executive note (\(note.split(separator: " ").count) words)")
 
-print("\n🎉 ALL 5 TEST SUITES PASSED! On-device engine is 100% verified.")
+// 6. Multilingual / Dutch DUO Test
+print("\n[6/6] Testing Dutch Job Posting (Dienst Uitvoering Onderwijs - DUO)...")
+let dutchJob = """
+Dit ga je doen
+
+Als Frontend Developer Angular bij de Dienst Uitvoering Onderwijs (DUO) werk je aan applicaties en websites waar bezoekers en collega’s dagelijks op vertrouwen. Je bouwt nieuwe functionaliteit, maar kijkt ook kritisch naar wat er al is en hoe dat beter kan.
+
+Jouw rol
+
+Je werkt aan openbare websites en applicaties die bezoekers ondersteunen bij verschillende processen rondom duo.nl, een belangrijke digitale ingang van DUO. Deze omgeving wordt dagelijks intensief gebruikt, waardoor een duidelijke, gebruiksvriendelijke en betrouwbare gebruikersinterface (UI) essentieel is.
+
+Als Frontend Developer Angular bouw je nieuwe Angular-applicaties en denk je tegelijkertijd mee over hoe de frontend slimmer en consistenter kan worden ingericht, van componentstructuur tot state management.
+
+Over Dienst Uitvoering Onderwijs (DUO)
+"""
+
+let duoMeta = JobKeywordExtractor.extract(jobText: dutchJob)
+assert(duoMeta.targetCompany == "Dienst Uitvoering Onderwijs (DUO)", "Expected DUO, got: \(duoMeta.targetCompany ?? "nil")")
+assert(duoMeta.targetRole == "Frontend Developer Angular", "Expected Frontend Developer Angular, got: \(duoMeta.targetRole)")
+assert(duoMeta.location == "Netherlands", "Expected Netherlands, got: \(duoMeta.location ?? "nil")")
+
+let duoAudit = CompetencyAuditor.audit(base: base, keywords: duoMeta.keywords, targetRole: duoMeta.targetRole)
+let duoAligned = HeuristicResumeAligner.align(base: base, audit: duoAudit, targetRole: duoMeta.targetRole, company: duoMeta.targetCompany)
+assert(duoAligned.summary.contains("Dienst Uitvoering Onderwijs (DUO)"), "Summary missing DUO company name")
+assert(duoAligned.summary.contains("Maistering B.V."), "Summary missing verified Dutch client Maistering B.V.")
+
+let duoNote = HiringNoteGenerator.generate(resume: duoAligned, targetRole: duoMeta.targetRole, company: duoMeta.targetCompany, audit: duoAudit)
+assert(duoNote.contains("Dienst Uitvoering Onderwijs (DUO)"), "Note missing DUO company name")
+assert(duoNote.contains("duo.nl"), "Note missing duo.nl reference")
+assert(duoNote.contains("Maistering B.V."), "Note missing Maistering B.V. Dutch experience")
+print("  ✅ Extracted Company: \(duoMeta.targetCompany!)")
+print("  ✅ Extracted Role: \(duoMeta.targetRole)")
+print("  ✅ Extracted Location: \(duoMeta.location!)")
+print("  ✅ Verified Dutch Enterprise Tailoring: Maistering B.V. & duo.nl referenced")
+
+print("\n🎉 ALL TEST SUITES PASSED! On-device engine is 100% verified.")

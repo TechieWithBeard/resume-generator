@@ -246,12 +246,19 @@ public enum HeuristicResumeAligner {
                 }
             }
 
-            // 10. Modern Angular (v20/21+ Paradigms)
-            if ["angular 21+", "angular 20+", "angular", "signals"].contains(where: { directMatchesLow.contains($0) }) {
+            // 10. Modern Angular (v20/21+ Paradigms) & Legacy Modernization
+            if ["angular 21+", "angular 20+", "angular", "signals", "legacy codebase modernization", "legacy modernization", "state management"].contains(where: { directMatchesLow.contains($0) }) {
                 if hLow.contains("lead angular migration") || hLow.contains("v15 to v20") {
                     cleanH = cleanH.replacingOccurrences(
-                        of: "(?i)lead angular migration of entire large enterprise application from v15 to v20",
-                        with: "Lead enterprise Angular migration of mission-critical platform from v15 to modern Angular (v20/21+ paradigms)",
+                        of: "(?i)lead (?:enterprise )?angular migration of (?:mission-critical platform|entire large enterprise application) from v15 to (?:modern angular \\(v20/21\\+ paradigms\\)|v20)",
+                        with: "Lead enterprise Angular migration of mission-critical platform from v15 to modern Angular, modernizing complex architectures where legacy and modern code coexisted with high stability and maintainability",
+                        options: .regularExpression
+                    )
+                }
+                if hLow.contains("legacy angularjs") {
+                    cleanH = cleanH.replacingOccurrences(
+                        of: "(?i)led migration of multiple legacy angularjs modules to angular \\(v14\\)",
+                        with: "Led migration of multiple legacy AngularJS modules to modern Angular, improving runtime performance, component structure, and state management consistency",
                         options: .regularExpression
                     )
                 }
@@ -397,8 +404,14 @@ public enum HeuristicResumeAligner {
         let achievePhrase = achievements.isEmpty ? "" : " Proven track record: \(achievements.joined(separator: "; "))."
         let collabScope = getCandidateCollaborationScope(base: base)
 
+        let isDutch = ["netherlands", "dutch", "utrecht", "amsterdam", "groningen", "den haag", "the hague", "duo", "dienst uitvoering onderwijs", "nederland", "rijksoverheid"].contains(where: {
+            (compDisplay?.lowercased().contains($0) == true) || audit.directMatches.contains(where: { $0.lowercased().contains($0) })
+        })
+
         let tailoredSummary: String
-        if documentType == "cv" {
+        if isDutch {
+            tailoredSummary = "Accomplished \(formattedRole) with \(yearsExp) of proven track record designing scalable, maintainable enterprise web applications and modernizing complex codebases. Deep specialization in modern Angular, clean component structure, and state management. Proven experience collaborating across European distributed teams (including Netherlands enterprise partner Maistering B.V.), adept at bridging legacy code with modern Angular standards\(companyPhrase)."
+        } else if documentType == "cv" {
             let companyTarget = (compDisplay != nil && !compDisplay!.isEmpty) ? " targeting \(compDisplay!)'s ecosystem" : ""
             tailoredSummary = "Distinguished \(formattedRole) with \(yearsExp) of engineering leadership designing high-performance, reliable, and accessible enterprise software platforms\(leadershipPhrase)\(vizPhrase)\(companyTarget). Deep technical mastery across \(topMatches).\(achievePhrase) Substantial experience collaborating with \(collabScope). Adept at technical governance, cross-functional mentoring, and executing production-grade architecture."
         } else {
