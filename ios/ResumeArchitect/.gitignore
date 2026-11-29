@@ -2,6 +2,16 @@
 /.build
 /Packages
 xcuserdata/
+*.xcuserdatad
+*.xcconfig
+!Config.xcconfig.example
+*.mobileprovision
+*.provisionprofile
+*.cer
+*.p12
+*.p8
+*.key
+*.pem
 DerivedData/
 .swiftpm/configuration/registries.json
 .swiftpm/xcode/package.xcworkspace/contents.xcworkspacedata

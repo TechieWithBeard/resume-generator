@@ -239,3 +239,21 @@ dist/
 venv/
 backend/venv/
 .venv/
+
+# Apple Developer, iOS Code Signing & Credentials
+*.mobileprovision
+*.provisionprofile
+*.cer
+*.p12
+*.p8
+*.key
+*.pem
+*.xcconfig
+!ios/ResumeArchitect/Config.xcconfig.example
+**/xcuserdata/
+*.xcuserdatad
+*.mode1v3
+*.mode2v3
+*.perspectivev3
+DerivedData/
+
