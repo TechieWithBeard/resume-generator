@@ -1,0 +1,173 @@
+{
+  "name": "Vishnu Thankappan",
+  "title": "Frontend Engineer",
+  "tagline": "Building fast, reliable, and accessible web platforms at enterprise scale",
+  "location": "India",
+  "email": "vishnuthankappan@techiewithbeard.com",
+  "phone": "",
+  "linkedin": "www.linkedin.com/in/vishnu-thankappan",
+  "github": "",
+  "portfolio": "https://www.techiewithbeard.com/",
+  "summary": "Frontend Engineer with 7+ years of experience building fast, reliable, and accessible web platforms at enterprise scale. Proven track record of owning architecture end-to-end \u2014 from Nx monorepo design and shared component libraries to full testing pyramids (unit, component, e2e). Experienced delivering in high-velocity, high-ownership environments with European distributed teams. Passionate about web performance, Core Web Vitals, and crafting world-class user experiences.",
+  "availability": {
+    "status": "Available",
+    "target": "Target focus / roles",
+    "note": null
+  },
+  "experience": [
+    {
+      "role": "Senior Frontend Engineer",
+      "company": "Parnasoft Technologies \u2014 Client: AVEVA",
+      "period": "March 2025 - Present",
+      "location": "India",
+      "highlights": [
+        "Lead Angular migration of entire large enterprise application from v15 to v20, adopting modern Angular practices including standalone components, signals and modern control-flow syntax.",
+        "Took full ownership of a large Nx monorepo supporting 5+ Angular applications \u2014 restructuring build pipelines and CI configuration to cut build and test times by 25\u201335%, enabling faster delivery across multiple teams.",
+        "Designed and migrated shared widget and UI libraries used across multiple applications, reducing duplicated frontend code by ~30\u201340% and improving consistency across teams",
+        "Established a frontend testing strategy (unit, integration, e2e) using Karma, Cypress, and Playwright, increasing regression confidence and supporting more frequent, stable releases",
+        "Refined and standardized modular frontend architecture and abstraction boundaries, reducing onboarding time for new developers and lowering long-term maintenance overhead.",
+        "Collaborated closely with distributed teams and stakeholders in a European enterprise environment, ensuring production-grade delivery standards.",
+        "Enabled faster delivery of user-facing features by standardizing frontend architecture and shared UI patterns across teams",
+        "Designed and prototyped a tenant-aware Content Security Policy (CSP) architecture, investigating dynamic frame-src policies and secure propagation of tenant context through the authentication/gateway flow.",
+        "Creating reusable visualization widgets using highcharts"
+      ],
+      "scope": null,
+      "technologies": []
+    },
+    {
+      "role": "Frontend Specialist",
+      "company": "ACI Logistix",
+      "period": "March 2022 - March 2025",
+      "location": "India",
+      "highlights": [
+        "Led migration of multiple legacy AngularJS modules to Angular (v14), improving runtime performance, maintainability, and enabling long-term framework support",
+        "Introduced NgRx-based state management, standardizing data flow and simplifying complex UI interactions across modules",
+        "Published and maintained internal npm packages via Azure Artifacts, enabling reuse across teams and reducing repeated implementation effort",
+        "Developed cross-platform applications using Ionic, ensuring consistent UX across web and mobile.",
+        "Automated internal workflows using Power Apps and Power Platform, reducing manual operational effort."
+      ],
+      "scope": null,
+      "technologies": []
+    },
+    {
+      "role": "Senior Frontend Engineer",
+      "company": "Maistering B.V",
+      "period": "January 2019 - March 2022",
+      "location": "India",
+      "highlights": [
+        "Developed and maintained frontend applications using Angular and NgRx, improving application responsiveness and reliability.",
+        "Worked on full-stack features involving Angular and .NET in a European client environment.",
+        "Built a cross-platform mobile application using Xamarin, collaborating with backend and product stakeholders.",
+        "Followed Agile/Scrum practices, contributing to sprint planning, code reviews, and architectural discussions."
+      ],
+      "scope": null,
+      "technologies": []
+    }
+  ],
+  "education": [
+    {
+      "degree": "Master of Computer Applications",
+      "institution": "Manipal Academy of Higher Education",
+      "period": "2016-2018"
+    },
+    {
+      "degree": "Bachelor of Science in Computer Science",
+      "institution": "Malankara catholic collge",
+      "period": "2011-2014"
+    }
+  ],
+  "skills": {
+    "frontendArchitecture": [
+      "Angular",
+      "React",
+      "Nx",
+      "TypeScript",
+      "JavaScript",
+      "HTML",
+      "CSS",
+      "SCSS",
+      "Design Systems",
+      "Modular UI Architecture"
+    ],
+    "state & testing": [
+      "NgRx",
+      "Jasmine",
+      "Karma",
+      "Cypress",
+      "Playwright"
+    ],
+    "tooling & platform": [
+      "Git",
+      "CI/CD",
+      "Azure",
+      "Storybook",
+      "REST APIs",
+      "Webpack"
+    ],
+    "mobile & cross-platform": [
+      "Ionic",
+      "Xamarin",
+      "Android"
+    ],
+    "ways of working": [
+      "Agile/Scrum",
+      "Distributed Teams",
+      "Mentoring",
+      "Code Reviews"
+    ]
+  },
+  "projects": [
+    {
+      "name": "Led AngularJS \u2192 Angular migrations for multi-module enterprise platforms",
+      "description": "Migrated multiple legacy AngularJS modules to Angular (v14), improving runtime performance, maintainability, and enabling long-term framework support",
+      "technologies": [
+        "Angular",
+        "NgRx",
+        "JavaScript",
+        "HTML",
+        "CSS"
+      ],
+      "role": "Frontend Specialist",
+      "period": "March 2022 - March 2025",
+      "url": null
+    },
+    {
+      "name": "Designed shared UI and widget libraries consumed across multiple applications",
+      "description": "Designed and migrated shared widget and UI libraries used across multiple applications, reducing duplicated frontend code by ~30\u201340% and improving consistency across teams",
+      "technologies": [
+        "Angular",
+        "Nx",
+        "TypeScript",
+        "JavaScript",
+        "HTML",
+        "CSS"
+      ],
+      "role": "Senior Frontend Engineer",
+      "period": "March 2025 - Present",
+      "url": null
+    },
+    {
+      "name": "Established frontend testing strategies (unit, integration, e2e) for long-lived systems",
+      "description": "Established a frontend testing strategy (unit, integration, e2e) using Karma, Cypress, and Playwright, increasing regression confidence and supporting more frequent, stable releases",
+      "technologies": [
+        "Karma",
+        "Cypress",
+        "Playwright",
+        "Angular"
+      ],
+      "role": "Senior Frontend Engineer",
+      "period": "March 2025 - Present",
+      "url": null
+    }
+  ],
+  "certifications": [],
+  "publications": [],
+  "document_type": "resume",
+  "target_role": null,
+  "target_company": null,
+  "why_company": "",
+  "why_fit": "",
+  "company_research": null,
+  "raw_text": "vishnut071@gmail.com\nVISHNU THANKAPPAN\nFRONTEND ENGINEER\nFrontend Engineer with 7+ years of experience building fast, reliable, and accessible web platforms at\nenterprise scale. Proven track record of owning architecture end-to-end \u2014 from Nx monorepo design and\nshared component libraries to full testing pyramids (unit, component, e2e). Experienced delivering in high-\nvelocity, high-ownership environments with European distributed teams. Passionate about web\nperformance, Core Web Vitals, and crafting world-class user experiences.\nSUMMARY\nEXPERIENCE\nSenior Frontend Engineer\n(March 2025 - Present)\nParnasoft Technologies \u2014 Client: AVEVA\nLead Angular migration of entire large enterprise application from v15 to v20, adopting modern\nAngular practices including standalone components, signals and modern control-flow syntax.\nTook full ownership of a large Nx monorepo supporting 5+ Angular applications \u2014 restructuring build\npipelines and CI configuration to cut build and test times by 25\u201335%, enabling faster delivery across\nmultiple teams.\nDesigned and migrated shared widget and UI libraries used across multiple applications, reducing\nduplicated frontend code by ~30\u201340% and improving consistency across teams\nEstablished a frontend testing strategy (unit, integration, e2e) using Karma, Cypress, and Playwright,\nincreasing regression confidence and supporting more frequent, stable releases\nRefined and standardized modular frontend architecture and abstraction boundaries, reducing\nonboarding time for new developers and lowering long-term maintenance overhead.\nCollaborated closely with distributed teams and stakeholders in a European enterprise environment,\nensuring production-grade delivery standards.\nEnabled faster delivery of user-facing features by standardizing frontend architecture and shared UI\npatterns across teams\nlinkedin/vishnu-thankappan\nFrontend Specialist\n(March 2022 - March 2025)\nACI Logistix\nLed migration of multiple legacy AngularJS modules to Angular (v14), improving runtime performance,\nmaintainability, and enabling long-term framework support\nIntroduced NgRx-based state management, standardizing data flow and simplifying complex UI\ninteractions across modules\nPublished and maintained internal npm packages via Azure Artifacts, enabling reuse across teams and\nreducing repeated implementation effort\nDeveloped cross-platform applications using Ionic, ensuring consistent UX across web and mobile.\nAutomated internal workflows using Power Apps and Power Platform, reducing manual operational\neffort.\nIndia\nFrontend Engineering & Architecture:\nAngular, Nx, TypeScript, JavaScript, HTML, CSS, SCSS, Design Systems, Modular UI\nArchitecture\nState & Testing:\nNgRx, Jasmine, Karma, Cypress, Playwright\nTooling & Platform:\nGit, CI/CD, Azure, Storybook, REST APIs, Webpack\nMobile & Cross-Platform:\nIonic, Xamarin, Android\nWays of Working:\nAgile/Scrum, Distributed Teams, Mentoring, Code Reviews\nSKILLS\nMaster of Computer Applications (2016-2018)\nManipal Academy of Higher Education\nBachelor of Science in Computer Science (2011-2014)\nMalankara catholic collge\nEDUCATION\nSELECTED FRONTEND ARCHITECTURE WORK\nLed AngularJS \u2192 Angular migrations for multi-module enterprise platforms\nDesigned shared UI and widget libraries consumed across multiple applications\nEstablished frontend testing strategies (unit, integration, e2e) for long-lived systems\nSenior Frontend Engineer\n(January 2019 - March 2022)\nMaistering B.V\nDeveloped and maintained frontend applications using Angular and NgRx, improving application\nresponsiveness and reliability.\nWorked on full-stack features involving Angular and .NET in a European client environment.\nBuilt a cross-platform mobile application using Xamarin, collaborating with backend and product\nstakeholders.\nFollowed Agile/Scrum practices, contributing to sprint planning, code reviews, and architectural\ndiscussions.",
+  "additional_sections": {}
+}
