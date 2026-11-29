@@ -740,12 +740,81 @@ export class ResumeGeneratorService {
       year: 'numeric',
     });
 
-    const paragraphs = noteText
+    const candidateName = resume?.name || 'Candidate';
+    const candidateTitle = resume?.title || 'Senior Software Engineer';
+
+    // Parse note text into clean structural blocks
+    const rawBlocks = noteText
       .split(/\n\s*\n/)
-      .map(p => p.trim())
-      .filter(p => p.length > 0)
-      .map(p => `<p style="margin-bottom: 14px; line-height: 1.6; text-align: justify;">${p.replace(/\n/g, '<br>')}</p>`)
-      .join('\n');
+      .map((b) => b.trim())
+      .filter((b) => b.length > 0);
+
+    let closingSalutation = 'Sincerely';
+    const bodyParagraphs: string[] = [];
+
+    const closingWordRegex = /^(?:best regards|warm regards|kind regards|sincerely|respectfully|with appreciation|yours truly|yours sincerely|regards|thank you)[,\.]?$/i;
+
+    for (let i = 0; i < rawBlocks.length; i++) {
+      const block = rawBlocks[i];
+      const lines = block
+        .split('\n')
+        .map((l) => l.trim())
+        .filter((l) => l.length > 0);
+      if (lines.length === 0) continue;
+
+      // Detect closing salutations (usually in the last 1 or 2 blocks)
+      if (i >= rawBlocks.length - 2) {
+        const closingIdx = lines.findIndex((l) => {
+          const clean = l.replace(/[,\.]*$/, '').trim();
+          return closingWordRegex.test(clean);
+        });
+
+        if (closingIdx >= 0) {
+          const matchClosing = lines[closingIdx].match(
+            /^(best regards|warm regards|kind regards|sincerely|respectfully|with appreciation|yours truly|yours sincerely|regards|thank you)[,\.]?/i
+          );
+          if (matchClosing) {
+            closingSalutation =
+              matchClosing[1].charAt(0).toUpperCase() + matchClosing[1].slice(1).toLowerCase();
+          }
+
+          // If there were preceding sentences before the closing in this block, keep them as body paragraph
+          if (closingIdx > 0) {
+            const precedingText = lines.slice(0, closingIdx).join(' ');
+            if (precedingText) {
+              bodyParagraphs.push(`<p class="body-p">${precedingText}</p>`);
+            }
+          }
+          // The rest of this block is the sign-off; do not add as a body paragraph
+          continue;
+        }
+
+        // Check if block consists solely of candidate's name or contact info lines (trailing signature dump)
+        const isOnlyContactsOrName = lines.every(
+          (l) =>
+            l.toLowerCase().includes(candidateName.toLowerCase()) ||
+            l.includes('@') ||
+            l.includes('linkedin.com') ||
+            l.includes('http') ||
+            l.includes('|') ||
+            l.includes('•') ||
+            l.length < 40
+        );
+        if (isOnlyContactsOrName && i === rawBlocks.length - 1 && bodyParagraphs.length > 0) {
+          continue;
+        }
+      }
+
+      // Check for opening salutation (e.g., "Hi Capgemini Engineering Hiring Team,", "Dear Hiring Manager,")
+      const isGreeting =
+        /^((?:hi|hello|dear|to the hiring)\b)/i.test(lines[0]) && lines.length === 1;
+      if (isGreeting) {
+        bodyParagraphs.push(`<p class="salutation">${lines[0]}</p>`);
+      } else {
+        const cleanParagraph = lines.join(' ');
+        bodyParagraphs.push(`<p class="body-p">${cleanParagraph}</p>`);
+      }
+    }
 
     const contactItems: string[] = [];
     if (resume?.email) contactItems.push(`✉ ${resume.email}`);
@@ -765,7 +834,10 @@ export class ResumeGeneratorService {
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Merriweather:ital,wght@0,300;0,400;0,700;1,300&display=swap" rel="stylesheet">
 <style>
-  @page { size: A4; margin: 18mm 18mm 20mm 18mm; }
+  @page {
+    size: A4;
+    margin: 14mm 18mm 16mm 18mm;
+  }
   *, *::before, *::after { box-sizing: border-box; }
   body {
     font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
@@ -780,32 +852,32 @@ export class ResumeGeneratorService {
     max-width: 800px;
     margin: 0 auto;
     background: #ffffff;
-    padding: 44px 52px;
+    padding: 36px 48px;
     box-shadow: 0 4px 20px rgba(0,0,0,0.06);
     border-radius: 8px;
     border: 1px solid #e2e8f0;
   }
   .header {
     border-bottom: 2px solid #0284c7;
-    padding-bottom: 14px;
-    margin-bottom: 24px;
+    padding-bottom: 12px;
+    margin-bottom: 20px;
   }
   .candidate-name {
-    font-size: 20pt;
+    font-size: 19pt;
     font-weight: 800;
     color: #0f172a;
     letter-spacing: 0.3px;
-    margin: 0 0 4px 0;
+    margin: 0 0 3px 0;
     text-transform: uppercase;
   }
   .candidate-title {
-    font-size: 11pt;
+    font-size: 10.5pt;
     font-weight: 600;
     color: #0284c7;
-    margin: 0 0 8px 0;
+    margin: 0 0 6px 0;
   }
   .contacts {
-    font-size: 9pt;
+    font-size: 8.8pt;
     color: #64748b;
     line-height: 1.4;
   }
@@ -813,7 +885,7 @@ export class ResumeGeneratorService {
     display: flex;
     justify-content: space-between;
     align-items: flex-start;
-    margin-bottom: 22px;
+    margin-bottom: 18px;
     font-size: 9.5pt;
     color: #475569;
   }
@@ -831,30 +903,61 @@ export class ResumeGeneratorService {
   .subject-line {
     background: #f8fafc;
     border-left: 3px solid #0284c7;
-    padding: 8px 12px;
-    font-size: 10pt;
+    padding: 7px 12px;
+    font-size: 9.5pt;
     font-weight: 700;
     color: #0f172a;
-    margin-bottom: 20px;
+    margin-bottom: 18px;
   }
   .letter-body {
-    font-size: 10.5pt;
-    line-height: 1.6;
+    font-size: 10pt;
+    line-height: 1.62;
     color: #1e293b;
-    margin-bottom: 28px;
+    margin-bottom: 20px;
   }
-  .letter-body p {
-    margin: 0 0 14px 0;
+  .letter-body .salutation {
+    margin: 0 0 12px 0;
+    font-weight: 600;
+    color: #0f172a;
+    text-align: left !important;
+  }
+  .letter-body .body-p {
+    margin: 0 0 12px 0;
+    text-align: justify;
+    text-justify: inter-word;
+    hyphens: auto;
   }
   .sign-off {
-    font-size: 10.5pt;
+    font-size: 10pt;
     line-height: 1.5;
+    color: #1e293b;
+    text-align: left !important;
+    margin-top: 20px;
+  }
+  .sign-off .closing {
+    margin-bottom: 22px;
     color: #1e293b;
   }
   .sign-off .name {
     font-weight: 700;
+    font-size: 11pt;
     color: #0f172a;
-    margin-top: 18px;
+    margin-bottom: 2px;
+  }
+  .sign-off .title {
+    font-size: 9.2pt;
+    font-weight: 500;
+    color: #64748b;
+  }
+  .letter-footer {
+    margin-top: 28px;
+    padding-top: 8px;
+    border-top: 1px solid #e2e8f0;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    font-size: 8pt;
+    color: #94a3b8;
   }
   @media print {
     body { background: #fff !important; }
@@ -870,8 +973,8 @@ export class ResumeGeneratorService {
 <body>
 <div class="paper">
   <div class="header">
-    <div class="candidate-name">${resume?.name || 'Candidate'}</div>
-    <div class="candidate-title">${resume?.title || 'Senior Software Engineer'}</div>
+    <div class="candidate-name">${candidateName}</div>
+    <div class="candidate-title">${candidateTitle}</div>
     <div class="contacts">${contactBarHtml}</div>
   </div>
 
@@ -889,12 +992,18 @@ export class ResumeGeneratorService {
   </div>
 
   <div class="letter-body">
-    ${paragraphs}
+    ${bodyParagraphs.join('\n')}
   </div>
 
   <div class="sign-off">
-    Sincerely,<br>
-    <div class="name">${resume?.name || 'Candidate'}</div>
+    <div class="closing">${closingSalutation},</div>
+    <div class="name">${candidateName}</div>
+    <div class="title">${candidateTitle}</div>
+  </div>
+
+  <div class="letter-footer">
+    <span>Application for ${role}${company ? ' &bull; ' + company : ''}</span>
+    <span>${todayStr}</span>
   </div>
 </div>
 </body>

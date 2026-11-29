@@ -1721,7 +1721,7 @@ class GeneratorChain:
         if getattr(base, "portfolio", None):
             contacts.append(base.portfolio)
 
-        contact_line = " | ".join(contacts) if contacts else ""
+        contact_line = " • ".join(contacts) if contacts else ""
         signoff = f"Thank you for your time and consideration. I would welcome the opportunity to connect and discuss how my background aligns with your engineering goals.\n\nBest regards,\n{base.name}"
         if contact_line:
             signoff += f"\n{contact_line}"
