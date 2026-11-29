@@ -881,6 +881,69 @@ Strong computer science fundamentals: data structures, algorithms, design patter
         resume_store.clear_history()
         self.assertEqual(len(resume_store.get_history()), 0)
 
+    def test_thermo_fisher_lead_ui_engineer_alignment(self):
+        """Verifies end-to-end alignment for Thermo Fisher Scientific Lead UI Engineer role."""
+        thermo_jd = """
+        Company logo for, Thermo Fisher Scientific.
+        Thermo Fisher Scientific
+
+        Lead UI Engineer 
+        Bengaluru East, Karnataka, India
+
+        About the job
+        As part of the Thermo Fisher Scientific team, you will design and implement sophisticated solutions.
+        Role Overview:
+        We are looking for a highly experienced Lead UI Engineer with 12–15 years of software development experience and strong expertise in building scalable, high-performance, and responsive web applications.
+        The ideal candidate should have deep hands-on experience with Angular, React, TypeScript, eCharts, frontend integration, and responsive UI development.
+        Key Responsibilities:
+        - Design and develop scalable, maintainable, and high-performance frontend applications using Angular and React.
+        - Define and drive frontend architecture, coding standards, and engineering best practices.
+        - Build rich, interactive, and data-driven visualizations using eCharts. Develop dashboards, charts, graphs for complex datasets.
+        - Design and implement responsive user interfaces with CSS Grid, Flexbox, SCSS, HTML5.
+        - Integrate frontend applications with backend systems through REST APIs, WebSockets.
+        - Mentor and provide technical guidance to frontend developers. Conduct code reviews.
+        """
+        keywords, target_role, comp, loc = generator_chain._extract_job_keywords(thermo_jd)
+        self.assertIn("Lead UI Engineer", target_role)
+        self.assertEqual(comp, "Thermo Fisher Scientific")
+
+        # Verify critical keywords are extracted
+        for expected_kw in ["Angular", "React", "TypeScript", "eCharts", "Data Visualization", "Dashboards", "CSS Grid", "Flexbox", "WebSockets", "Code Reviews"]:
+            self.assertTrue(any(expected_kw.lower() in k.lower() for k in keywords), f"{expected_kw} missing from extracted keywords!")
+
+        base = resume_store.get_base_resume()
+        audit = generator_chain._perform_competency_audit(base, keywords, target_role)
+
+        # eCharts or Data Visualization should be in direct or transferable matches
+        all_matches_str = (" ".join(audit.direct_matches) + " " + " ".join(audit.transferable_skills)).lower()
+        self.assertTrue("echart" in all_matches_str or "visualization" in all_matches_str, "eCharts/Visualization missing from audit!")
+
+        # Perform heuristic alignment
+        aligned = generator_chain._align_resume_heuristically(base, audit, target_role, comp)
+
+        # 1. Summary mentions Lead role, leadership/governance, and data visualization
+        self.assertIn("Lead UI Engineer", aligned.summary)
+        self.assertIn("data visualization", aligned.summary.lower())
+
+        # 2. Tagline contains Lead UI Architecture and Data Visualization
+        self.assertIn("Lead UI Engineer Architecture", aligned.tagline)
+        self.assertIn("Data Visualization", aligned.tagline)
+
+        # 3. Experience highlight for visualization is refactored and ranked high
+        p_highlights = aligned.experience[0].highlights
+        viz_highlight = next((h for h in p_highlights if "visualization" in h.lower() or "highcharts" in h.lower()), None)
+        self.assertIsNotNone(viz_highlight, "Visualization highlight missing from experience!")
+        self.assertIn("interactive data visualization", viz_highlight.lower())
+        self.assertIn("echarts-compatible", viz_highlight.lower())
+
+        # Should be in top 3 highlights
+        viz_rank = p_highlights.index(viz_highlight)
+        self.assertLessEqual(viz_rank, 2, f"Visualization highlight ranked too low ({viz_rank})!")
+
+        # 4. Skills contains data visualization & dashboards category
+        self.assertIn("data visualization & dashboards", aligned.skills)
+        self.assertTrue(any("highcharts" in s.lower() or "echarts" in s.lower() for s in aligned.skills["data visualization & dashboards"]))
+
 
 if __name__ == "__main__":
     unittest.main()

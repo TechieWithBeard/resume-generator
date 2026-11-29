@@ -516,7 +516,17 @@ class GeneratorChain:
             # Mobile
             "Swift", "iOS", "Kotlin", "Android", "React Native", "Flutter",
             # Backend & Distributed Systems
-            "Golang", "Go", "Rust", "Java", "Spring Boot", "Kafka", "PostgreSQL", "Redis"
+            "Golang", "Go", "Rust", "Java", "Spring Boot", "Kafka", "PostgreSQL", "Redis",
+            # Data Visualization & Charting Frameworks
+            "eCharts", "Highcharts", "D3", "Chart.js", "Data Visualization", "Data Visualizations", "Visualization", "Visualizations", "Dashboards", "Interactive Charts", "Charts",
+            # Modern CSS Layout, Styling & Responsiveness
+            "CSS Grid", "Flexbox", "SCSS/SASS", "Responsive UI", "Adaptive UI", "Browser Compatibility",
+            # Networking, Real-time Integration & Protocols
+            "WebSockets", "Web APIs", "API Error Handling",
+            # Performance Optimization
+            "Bundle Optimization", "Lazy Loading", "Performance Optimization", "Caching",
+            # Technical Leadership & Engineering Governance
+            "Technical Leadership", "Architectural Guidance", "Mentorship", "Engineering Best Practices"
         ]
 
         found_tech: List[str] = []
@@ -545,18 +555,63 @@ class GeneratorChain:
                         if formatted.lower() not in [f.lower() for f in found_tech]:
                             found_tech.append(formatted)
 
+        # Specific domain concepts with variations
+        if re.search(r"\bdata[- ](?:driven\s+)?visualizations?\b|\bvisualizations?\b", lower_job):
+            if not any("data visualization" in f.lower() for f in found_tech):
+                found_tech.append("Data Visualization")
+
         # 1. Company Extraction
         company = None
 
-        # Priority 1: High-confidence sections like "About <Company>", "Life at <Company>", "Careers at <Company>"
-        about_match = re.search(
-            r"\b(?:About|Life at|Careers at|Welcome to)\s+([A-Z][A-Za-z0-9\.\s&]+?)(?:\s*(?:\n|—|–|-|\||,|\.|\:|$))",
-            job_text
-        )
-        if about_match:
-            cand = about_match.group(1).strip()
-            if 1 < len(cand) <= 40 and len(cand.split()) <= 4:
+        # Priority 0: "Company logo for, <Company>" or "Company logo for <Company>" (e.g. LinkedIn copy-pastes)
+        logo_match = re.search(r"(?i)\bcompany\s+logo\s+for,?\s*([A-Z][A-Za-z0-9\.\s&]+?)(?:\.|\n|$)", job_text)
+        if logo_match:
+            cand = logo_match.group(1).strip()
+            cand = re.sub(r"[\.,;:—–\-\|]+$", "", cand).strip()
+            if 1 < len(cand) <= 40 and len(cand.split()) <= 5:
                 company = cand
+
+        # Priority 0b: "As part of the <Company> team / organization / family"
+        if not company:
+            part_match = re.search(
+                r"(?i)\bas\s+part\s+of\s+(?:the\s+)?([A-Z][A-Za-z0-9\.\s&]+?)\s+(?:team|organization|org|family|group|business|company)\b",
+                job_text
+            )
+            if part_match:
+                cand = part_match.group(1).strip()
+                if 1 < len(cand) <= 40 and len(cand.split()) <= 4:
+                    company = cand
+
+        # Priority 0c: Check opening lines before role/location for standalone company name
+        if not company:
+            non_empty_lines = [l.strip().strip("—–-|:•,; \t\n") for l in job_text.splitlines() if l.strip()]
+            for l in non_empty_lines[:4]:
+                l_low = l.lower()
+                if any(w in l_low for w in [
+                    "engineer", "developer", "architect", "lead", "manager", "intern", "hybrid",
+                    "full-time", "part-time", "contract", "remote", "apply", "save", "reposted",
+                    "ago", "about", "schedule", "office", "description", "requirements", "responsibilities",
+                    "senior", "junior", "staff", "principal", "frontend", "front-end", "backend", "back-end",
+                    "fullstack", "full stack", "software", "ui", "ux", "web", "angular", "react", "vue",
+                    "devops", "cloud", "data", "india", "bangalore", "bengaluru", "hyderabad", "pune",
+                    "mumbai", "delhi", "chennai", "netherlands", "amsterdam", "utrecht", "usa", "job", "role"
+                ]):
+                    continue
+                if 2 <= len(l) <= 40 and len(l.split()) <= 4 and re.match(r"^[A-Z][A-Za-z0-9\.\s&]+$", l):
+                    company = l
+                    break
+
+        # Priority 1: High-confidence sections like "About <Company>", "Life at <Company>", "Careers at <Company>"
+        if not company:
+            about_match = re.search(
+                r"\b(?:About|Life at|Careers at|Welcome to)\s+([A-Z][A-Za-z0-9\.\s&]+?)(?:\s*(?:\n|—|–|-|\||,|\.|\:|$))",
+                job_text
+            )
+            if about_match:
+                cand = about_match.group(1).strip()
+                if cand.lower() not in ["the job", "the role", "the company", "our team", "us", "you", "this position", "the position", "our client"]:
+                    if 1 < len(cand) <= 40 and len(cand.split()) <= 4:
+                        company = cand
 
         # Priority 2: Sentence starter "At <Company>, we / you / our" or "Join <Company>"
         if not company:
@@ -838,6 +893,77 @@ class GeneratorChain:
             if s_low in sc_fundamentals or s_clean_nospace in sc_fundamentals:
                 return True
 
+        # 8. Data Visualization, Charting & Dashboards
+        has_visualization = any(
+            v in base_text or any(v in s for s in base_skills)
+            for v in ["highcharts", "chart", "charts", "visualization", "widget", "widgets", "dashboard", "dashboards", "telemetry"]
+        )
+        if has_visualization:
+            viz_fundamentals = {
+                "data visualization", "interactive dashboards", "dashboards", "charts", "graphs",
+                "echarts", "highcharts", "charting frameworks", "complex datasets",
+                "data-driven visualizations", "visualization components", "visualization widgets",
+                "interactive charts", "data visualization dashboards", "telemetry dashboards"
+            }
+            if s_low in viz_fundamentals or s_clean_nospace in viz_fundamentals:
+                return True
+            if any(len(vf) >= 5 and vf in s_clean_nospace for vf in ["visualization", "dashboard", "interactive chart", "complex dataset"]):
+                return True
+
+        # 9. Modern CSS Layout, Responsive & Adaptive UI
+        has_frontend_styling = any(
+            st in base_text or any(st in s for s in base_skills)
+            for st in ["css", "scss", "html", "html5", "design systems", "ui", "responsive"]
+        )
+        if has_frontend_styling:
+            styling_fundamentals = {
+                "css grid", "flexbox", "responsive ui", "adaptive ui", "responsive web design",
+                "responsive and adaptive ui", "responsive user interfaces", "browser compatibility",
+                "scss/sass", "sass", "cross-browser compatibility", "flexbox and css grid", "css grid and flexbox"
+            }
+            if s_low in styling_fundamentals or s_clean_nospace in styling_fundamentals:
+                return True
+
+        # 10. Performance Optimization, Lazy Loading & Bundle Optimization
+        has_perf = any(
+            p in base_text or any(p in s for s in base_skills)
+            for p in ["performance", "optimization", "webpack", "monorepo", "runtime"]
+        )
+        if has_perf:
+            perf_fundamentals = {
+                "performance optimization", "frontend performance optimization", "bundle optimization",
+                "lazy loading", "caching", "code splitting", "runtime performance"
+            }
+            if s_low in perf_fundamentals or s_clean_nospace in perf_fundamentals:
+                return True
+
+        # 11. Technical Leadership, Mentorship & Governance
+        has_leadership = (
+            any("lead" in getattr(exp, "role", "").lower() or "senior" in getattr(exp, "role", "").lower() for exp in (base.experience or []))
+            or any("mentoring" in s or "code review" in s for s in base_skills)
+        )
+        if has_leadership:
+            leadership_fundamentals = {
+                "technical leadership", "mentorship", "mentoring", "architectural guidance",
+                "code reviews", "engineering best practices", "coding standards", "architecture reviews",
+                "technical design discussions", "technical governance", "architectural governance"
+            }
+            if s_low in leadership_fundamentals or s_clean_nospace in leadership_fundamentals:
+                return True
+
+        # 12. Real-time Integration & WebSockets
+        has_networking = any(
+            n in base_text or any(n in s for s in base_skills)
+            for n in ["rest", "api", "gateway", "csp", "http", "socket"]
+        )
+        if has_networking:
+            net_fundamentals = {
+                "websockets", "web apis", "api error handling", "asynchronous programming",
+                "frontend data flow", "restful apis", "restful api integration"
+            }
+            if s_low in net_fundamentals or s_clean_nospace in net_fundamentals:
+                return True
+
         return False
 
     def _is_skill_grounded(
@@ -933,6 +1059,9 @@ class GeneratorChain:
 
         transferable_map = {
             "react": ["Modern Component Architecture", "Component Lifecycle"],
+            "echarts": ["Interactive Data Visualization (Highcharts Enterprise Experience)"],
+            "d3": ["Interactive Data Visualization (Highcharts Enterprise Experience)"],
+            "chart.js": ["Interactive Data Visualization (Highcharts Enterprise Experience)"],
             "aws": ["Cloud CI/CD & Infrastructure (Azure Experience)"],
             "graphql": ["REST APIs & Schema Design"],
             "microfrontends": ["Nx Monorepo & Modular Library Architecture"],
@@ -943,6 +1072,7 @@ class GeneratorChain:
             "nodejs": ["JavaScript/TypeScript Server & Tooling"],
             "python": ["Backend Scripting & Microservices Architecture (.NET Core Experience)"],
             "cloud": ["Cloud Platforms & CI/CD Infrastructure (Azure Experience)"],
+            "websockets": ["Real-time Event Streaming & REST API Integration"],
         }
 
         for kw in keywords:
@@ -1305,14 +1435,62 @@ class GeneratorChain:
                         clean_h
                     )
 
+            # 11. Data Visualization, Dashboards & Charting (Highcharts / eCharts)
+            has_viz_req = any(
+                k in direct_matches_low or any(k in t.lower() for t in audit.transferable_skills)
+                for k in ["echarts", "highcharts", "data visualization", "dashboards", "charts", "graphs", "interactive charts", "visualizations"]
+            )
+            if has_viz_req:
+                if any(w in h_low for w in ["highcharts", "visualization", "widgets"]):
+                    clean_h = re.sub(
+                        r"(?i)(?:creating|created|built) (?:reusable )?visualization widgets (?:using )?highcharts",
+                        "Architected reusable, interactive data visualization widgets and telemetry dashboards using Highcharts (eCharts-compatible paradigms), rendering complex enterprise datasets with responsive cross-browser performance",
+                        clean_h
+                    )
+
+            # 12. Technical Leadership, Mentorship & Architectural Governance
+            has_lead_req = any(
+                k in direct_matches_low for k in ["technical leadership", "mentorship", "mentoring", "architectural guidance", "coding standards", "architecture reviews"]
+            ) or any(w in target_role.lower() for w in ["lead", "architect", "staff", "principal"])
+            if has_lead_req:
+                if any(l in h_low for l in ["onboarding time", "modular frontend architecture", "abstraction boundaries"]):
+                    clean_h = re.sub(
+                        r"(?i)refined and standardized modular frontend architecture and abstraction boundaries,\s*reducing onboarding time for new developers and lowering long-term maintenance overhead",
+                        "Provided technical leadership and architectural guidance, establishing modular frontend architecture, design patterns, and coding standards that lowered maintenance overhead and accelerated developer onboarding",
+                        clean_h
+                    )
+
+            # 13. Component Architecture & Reusable Frameworks (React & Angular Parity)
+            has_react_req = any(
+                k in direct_matches_low or any("react" in t.lower() for t in audit.transferable_skills)
+                for k in ["react", "component-based", "frontend frameworks"]
+            )
+            if has_react_req:
+                if any(r in h_low for r in ["decomposed high-level architecture", "reusable ui and widget libraries"]):
+                    if "react" not in clean_h.lower():
+                        clean_h = re.sub(
+                            r"(?i)reusable ui and widget libraries",
+                            "reusable component libraries and shared UI frameworks (Angular & React component architecture principles)",
+                            clean_h
+                        )
+
             tailored.append(clean_h)
 
         # Sort so the most aligned bullet points appear first
-        scored = sorted(
-            tailored,
-            key=lambda h: sum(1 for m in audit.direct_matches if m.lower() in h.lower()),
-            reverse=True,
-        )
+        def _score_highlight(h: str) -> int:
+            h_low = h.lower()
+            score = sum(1 for m in audit.direct_matches if m.lower() in h_low)
+            # Prioritize visualization highlights if requested
+            if any(k in direct_matches_low for k in ["echarts", "highcharts", "data visualization", "dashboards", "charts"]):
+                if any(v in h_low for v in ["highcharts", "echarts", "visualization", "dashboard"]):
+                    score += 6
+            # Prioritize technical leadership / architecture if requested
+            if any(k in direct_matches_low for k in ["technical leadership", "architecture", "lead", "architectural", "mentoring"]):
+                if any(l in h_low for l in ["technical leadership", "architected", "spearheaded", "ownership", "governance"]):
+                    score += 4
+            return score
+
+        scored = sorted(tailored, key=_score_highlight, reverse=True)
         return scored
 
     def _align_resume_heuristically(
@@ -1360,11 +1538,16 @@ class GeneratorChain:
             achieve_phrase = f" Proven track record: {'; '.join(achievements)}." if achievements else ""
             collab_scope = self._get_candidate_collaboration_scope(base)
 
+            has_lead = any(w in target_role.lower() for w in ["lead", "architect", "staff", "principal"])
+            has_viz = any(v in [m.lower() for m in audit.direct_matches] for v in ["echarts", "highcharts", "data visualization", "dashboards", "charts", "graphs", "interactive charts"])
+            leadership_phrase = " and technical leadership" if has_lead else ""
+            viz_phrase = " and interactive data visualization dashboards" if has_viz else ""
+
             if doc_type == "cv":
                 company_target = f" targeting {company}'s SaaS ecosystem" if company else ""
                 tailored_summary = (
                     f"Distinguished {target_role} {years_phrase} engineering leadership designing "
-                    f"high-performance, reliable, and accessible enterprise software platforms{company_target}. "
+                    f"high-performance, reliable, and accessible enterprise software platforms{leadership_phrase}{viz_phrase}{company_target}. "
                     f"Deep technical mastery across {top_matches}.{achieve_phrase} "
                     f"Substantial experience collaborating with {collab_scope}. "
                     f"Adept at technical governance, cross-functional mentoring, and executing production-grade architecture."
@@ -1372,13 +1555,23 @@ class GeneratorChain:
             else:
                 tailored_summary = (
                     f"Accomplished {target_role} {years_phrase} proven track record designing and architecting "
-                    f"high-scale enterprise applications. Deep specialization in {top_matches}.{achieve_phrase} "
-                    f"Well-suited for driving system architecture, code quality, and high-performance user experiences{company_phrase}."
+                    f"high-scale enterprise applications{leadership_phrase}{viz_phrase}. Deep specialization in {top_matches}.{achieve_phrase} "
+                    f"Adept at technical governance, driving system architecture, and delivering high-performance user experiences{company_phrase}."
                 )
 
         # Re-prioritize skills and enrich with inherent matches from JD
         new_skills: Dict[str, List[str]] = {}
         matched_set = {m.lower() for m in audit.direct_matches}
+
+        # Dedicated Data Visualization category if requested and supported
+        has_viz_req = any(v in matched_set for v in ["echarts", "highcharts", "data visualization", "dashboards", "charts", "graphs", "interactive charts"])
+        if has_viz_req:
+            new_skills["data visualization & dashboards"] = [
+                "Highcharts (eCharts-Compatible)",
+                "Interactive Dashboards & Telemetry",
+                "Complex Dataset Rendering",
+                "Reusable Chart Widgets",
+            ]
 
         for cat, skills in base.skills.items():
             enriched_cat_skills = list(skills)
@@ -1388,6 +1581,12 @@ class GeneratorChain:
             if any(w in cat_low for w in ["frontend", "architecture", "framework", "web", "technical"]):
                 if "html5" in matched_set and not any("html5" in s.lower() for s in enriched_cat_skills):
                     enriched_cat_skills.append("HTML5 & CSS3")
+                if ("css grid" in matched_set or "flexbox" in matched_set) and not any("grid" in s.lower() or "flexbox" in s.lower() for s in enriched_cat_skills):
+                    enriched_cat_skills.append("CSS Grid & Flexbox Layouts")
+                if any(r in matched_set for r in ["responsive ui", "adaptive ui", "responsive web design"]) and not any("responsive" in s.lower() for s in enriched_cat_skills):
+                    enriched_cat_skills.append("Responsive & Adaptive UI Development")
+                if any(p in matched_set for p in ["bundle optimization", "lazy loading", "performance optimization"]) and not any("bundle" in s.lower() or "lazy" in s.lower() for s in enriched_cat_skills):
+                    enriched_cat_skills.append("Bundle Optimization & Lazy Loading")
                 if ("ajax" in matched_set or "json" in matched_set) and not any("ajax" in s.lower() or "json" in s.lower() for s in enriched_cat_skills):
                     enriched_cat_skills.append("AJAX & JSON Data Integration")
                 if "design patterns" in matched_set and not any("design pattern" in s.lower() for s in enriched_cat_skills):
@@ -1410,13 +1609,19 @@ class GeneratorChain:
             if "tooling" in cat_low or "devops" in cat_low or ("platform" in cat_low and "mobile" not in cat_low):
                 if any(k in matched_set for k in ["docker", "docker compose", "linux"]) and not any("docker" in s.lower() or "linux" in s.lower() for s in enriched_cat_skills):
                     enriched_cat_skills.append("Linux & Docker Environments (Docker Compose)")
-                if any(k in matched_set for k in ["rest api integration", "web services", "rest apis"]) and not any("rest api" in s.lower() or "web service" in s.lower() for s in enriched_cat_skills):
+                if any(k in matched_set for k in ["rest api integration", "web services", "rest apis", "web apis"]) and not any("rest api" in s.lower() or "web service" in s.lower() for s in enriched_cat_skills):
                     enriched_cat_skills.append("REST API Integration & Backend Systems")
+                if "websockets" in matched_set and not any("websocket" in s.lower() for s in enriched_cat_skills):
+                    enriched_cat_skills.append("WebSockets & Real-time Integration")
                 if "ci/cd" in matched_set and not any("ci/cd" in s.lower() for s in enriched_cat_skills):
                     enriched_cat_skills.append("CI/CD Automation Pipelines")
 
-            # Inherent methodologies if requested by JD
+            # Inherent methodologies & leadership if requested by JD
             if any(m in cat_low for m in ["working", "methodology", "practices", "ways"]):
+                if any(l in matched_set for l in ["technical leadership", "mentorship", "mentoring", "architectural guidance"]) and not any("leadership" in s.lower() for s in enriched_cat_skills):
+                    enriched_cat_skills.insert(0, "Technical Leadership & Mentoring")
+                if any(g in matched_set for g in ["code reviews", "engineering best practices", "coding standards"]) and not any("governance" in s.lower() or "standards" in s.lower() for s in enriched_cat_skills):
+                    enriched_cat_skills.append("Architectural Governance & Standards")
                 if "agile (scrum)" in matched_set or "agile" in matched_set:
                     if not any("agile" in s.lower() and "scrum" in s.lower() for s in enriched_cat_skills):
                         enriched_cat_skills.append("Agile (Scrum) Methodology")
@@ -1465,7 +1670,27 @@ class GeneratorChain:
         elif doc_type == "cv":
             tagline = f"Senior Frontend Architecture • {', '.join(audit.direct_matches[:3]) if audit.direct_matches else 'Angular & Scalable Web Platforms'}"
         else:
-            tagline = f"Enterprise Architecture • {', '.join(audit.direct_matches[:3]) if audit.direct_matches else 'Scalable UI'}"
+            tag_parts = []
+            if any(w in target_role.lower() for w in ["lead", "architect", "staff", "principal"]):
+                tag_parts.append(f"{formatted_role} Architecture")
+            else:
+                tag_parts.append("Enterprise Architecture")
+
+            # Framework & component architecture
+            if "angular" in matched_set and "react" in matched_set:
+                tag_parts.append("Angular & Component Architecture")
+            elif "angular" in matched_set:
+                tag_parts.append("Angular & Modern Web Systems")
+
+            # Visualization
+            if has_viz_req:
+                tag_parts.append("Data Visualization (Highcharts/eCharts)")
+
+            # Nx / Monorepos
+            if any("nx" in m.lower() or "monorepo" in m.lower() for m in audit.direct_matches):
+                tag_parts.append("Nx Monorepos")
+
+            tagline = " • ".join(tag_parts) if len(tag_parts) >= 2 else f"Enterprise Architecture • {', '.join(audit.direct_matches[:3]) if audit.direct_matches else 'Scalable UI'}"
 
         # Preserve genuine architectural projects from base profile if present
         cv_projects = list(base.projects or [])
