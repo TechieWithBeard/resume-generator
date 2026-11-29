@@ -18,8 +18,15 @@ let package = Package(
         )
     ],
     targets: [
+        .binaryTarget(
+            name: "llama",
+            path: "Frameworks/llama.xcframework"
+        ),
         .target(
             name: "ResumeArchitectCore",
+            dependencies: [
+                "llama"
+            ],
             resources: [
                 .process("Resources")
             ]

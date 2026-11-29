@@ -229,6 +229,7 @@ public enum LocalSLMInference {
     ) async -> (aligned: ResumeData, audit: CompetencyAuditReport, note: String, milestones: [StrategicAlignmentMilestone]) {
         let compDisplay = company?.trimmingCharacters(in: .whitespacesAndNewlines) ?? "the target organization"
         let formattedRole = JobTitleFormatter.format(targetRole)
+        var milestones: [StrategicAlignmentMilestone] = []
 
         // Step 1: Competency & Anti-Hallucination Audit
         let m1 = StrategicAlignmentMilestone(
@@ -236,8 +237,8 @@ public enum LocalSLMInference {
             detail: "Identified requirements for \(formattedRole) at \(compDisplay). Extracted \(keywords.count) core technical competencies.",
             icon: "magnifyingglass"
         )
+        milestones.append(m1)
         await onProgress?(m1)
-        try? await Task.sleep(nanoseconds: 120_000_000)
 
         let audit = CompetencyAuditor.audit(base: base, keywords: keywords, targetRole: targetRole)
 
@@ -245,22 +246,14 @@ public enum LocalSLMInference {
         let topMatched = audit.directMatches.prefix(4).joined(separator: ", ")
         let m2 = StrategicAlignmentMilestone(
             title: "Anti-Hallucination Grounding Gate",
-            detail: "Verified authentic credentials across candidate history. Elevated direct matches: \(topMatched.isEmpty ? "Core Architecture" : topMatched).",
+            detail: "Verified authentic credentials across candidate history. Direct matches: \(topMatched.isEmpty ? "Core Architecture" : topMatched).",
             icon: "checkmark.shield.fill"
         )
+        milestones.append(m2)
         await onProgress?(m2)
-        try? await Task.sleep(nanoseconds: 120_000_000)
 
-        // Step 3: Dynamic Alignment
-        let m3 = StrategicAlignmentMilestone(
-            title: "Reframing Experience & Architecture",
-            detail: "Tailoring bullet points across verified employers (AVEVA, ACI Logistix) and structuring technical skills categories.",
-            icon: "cpu"
-        )
-        await onProgress?(m3)
-        try? await Task.sleep(nanoseconds: 120_000_000)
-
-        let aligned = HeuristicResumeAligner.align(
+        // Base alignment using verified ground-truth heuristics
+        var aligned = HeuristicResumeAligner.align(
             base: base,
             audit: audit,
             targetRole: targetRole,
@@ -268,22 +261,140 @@ public enum LocalSLMInference {
             documentType: documentType
         )
 
-        // Step 4: Cover Letter Synthesis
-        let m4 = StrategicAlignmentMilestone(
-            title: "Synthesizing Recruiter Pitch",
-            detail: "Generated authentic 3-paragraph outreach note highlighting quantified achievements and collaborative impact.",
-            icon: "doc.text.fill"
-        )
-        await onProgress?(m4)
-        try? await Task.sleep(nanoseconds: 100_000_000)
+        // Step 3: Check for downloaded GGUF SLM model
+        var activeModelURL: URL? = nil
+        let manager = ModelDownloadManager.shared
+        if let activeId = manager.activeModelId,
+           let modelInfo = LocalModelRegistry.availableModels.first(where: { $0.id == activeId }) {
+            let candidate = manager.modelsDirectory.appendingPathComponent(modelInfo.fileName)
+            if FileManager.default.fileExists(atPath: candidate.path) {
+                activeModelURL = candidate
+            }
+        }
+        if activeModelURL == nil {
+            if let files = try? FileManager.default.contentsOfDirectory(at: manager.modelsDirectory, includingPropertiesForKeys: nil) {
+                activeModelURL = files.first(where: { $0.pathExtension == "gguf" })
+            }
+        }
 
-        let note = HiringNoteGenerator.generate(
-            resume: aligned,
-            targetRole: targetRole,
-            company: company,
-            audit: audit
-        )
+        var note = ""
 
-        return (aligned, audit, note, [m1, m2, m3, m4])
+        if let modelURL = activeModelURL {
+            let modelFileName = modelURL.lastPathComponent
+            let m3 = StrategicAlignmentMilestone(
+                title: "Loading On-Device Model (Metal GPU)",
+                detail: "Loading \(modelFileName) weights into unified memory with Apple Metal acceleration...",
+                icon: "memorychip"
+            )
+            milestones.append(m3)
+            await onProgress?(m3)
+
+            do {
+                let llama = try LlamaContext.createContext(path: modelURL.path, contextLength: 2048, gpuLayers: 99)
+                defer { llama.close() }
+
+                let m4 = StrategicAlignmentMilestone(
+                    title: "Neural Synthesis (Llama 3.2 Metal)",
+                    detail: "Generating tailored executive summary and hiring manager pitch directly on device GPU...",
+                    icon: "cpu.fill"
+                )
+                milestones.append(m4)
+                await onProgress?(m4)
+
+                let verifiedSkills = audit.directMatches.prefix(6).joined(separator: ", ")
+                let recentRoles = base.experience.prefix(2).map { "\($0.role) at \($0.company)" }.joined(separator: "; ")
+
+                let prompt = """
+                <|begin_of_text|><|start_header_id|>system<|end_header_id|>
+                You are an expert career strategist. Write a tailored 2-sentence executive summary and a 3-paragraph outreach message for a candidate applying for: \(formattedRole) at \(compDisplay).
+                Candidate Ground Truth:
+                Name: \(base.name)
+                Current Title: \(base.title)
+                Verified Skills: \(verifiedSkills)
+                Verified Recent Roles: \(recentRoles)
+                Strict Rule: Ground strictly in these credentials with zero hallucinations.
+                Output Format:
+                [SUMMARY]
+                (your 2-sentence summary here)
+                [MESSAGE]
+                (your 3-paragraph outreach note here)
+                <|eot_id|><|start_header_id|>user<|end_header_id|>
+                Target Role: \(formattedRole)
+                Target Company: \(compDisplay)
+                Key Requirements: \(keywords.prefix(10).joined(separator: ", "))
+                Generate the tailored [SUMMARY] and [MESSAGE] now.<|eot_id|><|start_header_id|>assistant<|end_header_id|>
+                """
+
+                let generatedText = try await llama.generate(prompt: prompt, maxNewTokens: 384)
+
+                // Parse generated SUMMARY and MESSAGE
+                if let summaryRange = generatedText.range(of: "\\[SUMMARY\\]", options: .regularExpression),
+                   let messageRange = generatedText.range(of: "\\[MESSAGE\\]", options: .regularExpression) {
+                    let summaryPart = String(generatedText[summaryRange.upperBound..<messageRange.lowerBound]).trimmingCharacters(in: .whitespacesAndNewlines)
+                    let messagePart = String(generatedText[messageRange.upperBound...]).trimmingCharacters(in: .whitespacesAndNewlines)
+
+                    if summaryPart.count > 30 {
+                        aligned.summary = summaryPart
+                    }
+                    if messagePart.count > 50 {
+                        note = messagePart
+                    }
+                } else if generatedText.count > 60 {
+                    note = generatedText.trimmingCharacters(in: .whitespacesAndNewlines)
+                }
+
+                let m5 = StrategicAlignmentMilestone(
+                    title: "On-Device Neural Execution Complete",
+                    detail: "Successfully ran \(generatedText.split(separator: " ").count) tokens on Apple Silicon GPU.",
+                    icon: "checkmark.circle.fill"
+                )
+                milestones.append(m5)
+                await onProgress?(m5)
+            } catch {
+                print("Llama inference error: \(error)")
+                let fallbackNote = HiringNoteGenerator.generate(
+                    resume: aligned,
+                    targetRole: targetRole,
+                    company: company,
+                    audit: audit
+                )
+                if note.isEmpty { note = fallbackNote }
+
+                let mf = StrategicAlignmentMilestone(
+                    title: "Neural Engine Fallback",
+                    detail: "Inference error (\(error.localizedDescription)). Used verified algorithmic baseline.",
+                    icon: "exclamationmark.triangle"
+                )
+                milestones.append(mf)
+                await onProgress?(mf)
+            }
+        } else {
+            // Transparently report that no model file was downloaded yet
+            let m3 = StrategicAlignmentMilestone(
+                title: "Algorithmic Engine (No Model Downloaded)",
+                detail: "No .gguf model found in LocalModels. Used verified ground-truth heuristics. (Download Llama 3.2 in Models tab for neural GPU generation).",
+                icon: "info.circle"
+            )
+            milestones.append(m3)
+            await onProgress?(m3)
+
+            note = HiringNoteGenerator.generate(
+                resume: aligned,
+                targetRole: targetRole,
+                company: company,
+                audit: audit
+            )
+        }
+
+        if note.isEmpty {
+            note = HiringNoteGenerator.generate(
+                resume: aligned,
+                targetRole: targetRole,
+                company: company,
+                audit: audit
+            )
+        }
+
+        return (aligned, audit, note, milestones)
     }
 }

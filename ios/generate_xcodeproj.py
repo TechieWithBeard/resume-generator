@@ -27,17 +27,24 @@ main_group_id = generate_id()
 products_group_id = generate_id()
 sources_group_id = generate_id()
 resources_group_id = generate_id()
+frameworks_group_id = generate_id()
 target_id = generate_id()
 product_ref_id = generate_id()
 sources_build_phase_id = generate_id()
 resources_build_phase_id = generate_id()
 frameworks_build_phase_id = generate_id()
+embed_frameworks_id = generate_id()
 config_list_target_id = generate_id()
 config_list_proj_id = generate_id()
 debug_target_config_id = generate_id()
 release_target_config_id = generate_id()
 debug_proj_config_id = generate_id()
 release_proj_config_id = generate_id()
+
+llama_fileref_id = generate_id()
+llama_frameworks_bfid = generate_id()
+llama_embed_bfid = generate_id()
+base_config_fileref_id = generate_id()
 
 file_entries = {}
 build_file_entries = {}
@@ -58,7 +65,10 @@ plist_fid = generate_id()
 file_entries[info_plist_path] = plist_fid
 
 # Build PBXBuildFile section
-pbx_build_files = []
+pbx_build_files = [
+    f"\t\t{llama_frameworks_bfid} /* llama.xcframework in Frameworks */ = {{isa = PBXBuildFile; fileRef = {llama_fileref_id} /* llama.xcframework */; }};",
+    f"\t\t{llama_embed_bfid} /* llama.xcframework in Embed Frameworks */ = {{isa = PBXBuildFile; fileRef = {llama_fileref_id} /* llama.xcframework */; settings = {{ATTRIBUTES = (CodeSignOnCopy, RemoveHeadersOnCopy, ); }}; }};"
+]
 for sf in swift_files:
     bfid = build_file_entries[sf]
     fid = file_entries[sf]
@@ -71,7 +81,9 @@ for rf in resource_files:
 # Build PBXFileReference section
 pbx_file_refs = [
     f"\t\t{product_ref_id} /* ResumeArchitect.app */ = {{isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = ResumeArchitect.app; sourceTree = BUILT_PRODUCTS_DIR; }};",
-    f"\t\t{plist_fid} /* Info.plist */ = {{isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = \"App/Info.plist\"; sourceTree = \"<group>\"; }};"
+    f"\t\t{plist_fid} /* Info.plist */ = {{isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = \"App/Info.plist\"; sourceTree = \"<group>\"; }};",
+    f"\t\t{llama_fileref_id} /* llama.xcframework */ = {{isa = PBXFileReference; lastKnownFileType = wrapper.xcframework; path = \"Frameworks/llama.xcframework\"; sourceTree = \"<group>\"; }};",
+    f"\t\t{base_config_fileref_id} /* Config.xcconfig */ = {{isa = PBXFileReference; lastKnownFileType = text.xcconfig; path = \"Config.xcconfig\"; sourceTree = \"<group>\"; }};"
 ]
 for fpath, fid in file_entries.items():
     if fpath == info_plist_path:
@@ -104,6 +116,20 @@ pbxproj_content = f"""// !$*UTF8*$!
 {build_files_str}
 /* End PBXBuildFile section */
 
+/* Begin PBXCopyFilesBuildPhase section */
+		{embed_frameworks_id} /* Embed Frameworks */ = {{
+			isa = PBXCopyFilesBuildPhase;
+			buildActionMask = 2147483647;
+			dstPath = "";
+			dstSubfolderSpec = 10;
+			files = (
+				{llama_embed_bfid} /* llama.xcframework in Embed Frameworks */,
+			);
+			name = "Embed Frameworks";
+			runOnlyForDeploymentPostprocessing = 0;
+		}};
+/* End PBXCopyFilesBuildPhase section */
+
 /* Begin PBXFileReference section */
 {file_refs_str}
 /* End PBXFileReference section */
@@ -113,6 +139,7 @@ pbxproj_content = f"""// !$*UTF8*$!
 			isa = PBXFrameworksBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				{llama_frameworks_bfid} /* llama.xcframework in Frameworks */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		}};
@@ -123,10 +150,20 @@ pbxproj_content = f"""// !$*UTF8*$!
 			isa = PBXGroup;
 			children = (
 				{sources_group_id} /* Sources */,
+				{frameworks_group_id} /* Frameworks */,
 				{resources_group_id} /* Resources */,
+				{base_config_fileref_id} /* Config.xcconfig */,
 				{plist_fid} /* Info.plist */,
 				{products_group_id} /* Products */,
 			);
+			sourceTree = "<group>";
+		}};
+		{frameworks_group_id} /* Frameworks */ = {{
+			isa = PBXGroup;
+			children = (
+				{llama_fileref_id} /* llama.xcframework */,
+			);
+			name = Frameworks;
 			sourceTree = "<group>";
 		}};
 		{products_group_id} /* Products */ = {{
@@ -163,6 +200,7 @@ pbxproj_content = f"""// !$*UTF8*$!
 				{sources_build_phase_id} /* Sources */,
 				{frameworks_build_phase_id} /* Frameworks */,
 				{resources_build_phase_id} /* Resources */,
+				{embed_frameworks_id} /* Embed Frameworks */,
 			);
 			buildRules = (
 			);
@@ -264,7 +302,6 @@ pbxproj_content = f"""// !$*UTF8*$!
 				CLANG_ENABLE_MODULES = YES;
 				CLANG_ENABLE_OBJC_ARC = YES;
 				ENABLE_NS_ASSERTIONS = NO;
-				GCC_OPTIMIZATION_LEVEL = s;
 				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
 				MTL_ENABLE_DEBUG_INFO = NO;
 				SDKROOT = iphoneos;
@@ -277,6 +314,7 @@ pbxproj_content = f"""// !$*UTF8*$!
 		}};
 		{debug_target_config_id} /* Debug */ = {{
 			isa = XCBuildConfiguration;
+			baseConfigurationReference = {base_config_fileref_id} /* Config.xcconfig */;
 			buildSettings = {{
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				CODE_SIGN_STYLE = Automatic;
@@ -284,6 +322,10 @@ pbxproj_content = f"""// !$*UTF8*$!
 				DEVELOPMENT_ASSET_PATHS = "";
 				DEVELOPMENT_TEAM = "";
 				ENABLE_PREVIEWS = YES;
+				FRAMEWORK_SEARCH_PATHS = (
+					"$(inherited)",
+					"$(PROJECT_DIR)/Frameworks",
+				);
 				GENERATE_INFOPLIST_FILE = NO;
 				INFOPLIST_FILE = App/Info.plist;
 				INFOPLIST_KEY_CFBundleDisplayName = ResumeArchitect;
@@ -302,6 +344,7 @@ pbxproj_content = f"""// !$*UTF8*$!
 		}};
 		{release_target_config_id} /* Release */ = {{
 			isa = XCBuildConfiguration;
+			baseConfigurationReference = {base_config_fileref_id} /* Config.xcconfig */;
 			buildSettings = {{
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				CODE_SIGN_STYLE = Automatic;
@@ -309,6 +352,10 @@ pbxproj_content = f"""// !$*UTF8*$!
 				DEVELOPMENT_ASSET_PATHS = "";
 				DEVELOPMENT_TEAM = "";
 				ENABLE_PREVIEWS = YES;
+				FRAMEWORK_SEARCH_PATHS = (
+					"$(inherited)",
+					"$(PROJECT_DIR)/Frameworks",
+				);
 				GENERATE_INFOPLIST_FILE = NO;
 				INFOPLIST_FILE = App/Info.plist;
 				INFOPLIST_KEY_CFBundleDisplayName = ResumeArchitect;
