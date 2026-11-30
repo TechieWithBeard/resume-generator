@@ -37,6 +37,12 @@ public final class ProfileStore: ObservableObject {
            let bundled = try? JSONDecoder().decode(ResumeData.self, from: data) {
             return bundled
         }
+        #else
+        if let bundleURL = Bundle.main.url(forResource: "default_base_resume", withExtension: "json"),
+           let data = try? Data(contentsOf: bundleURL),
+           let bundled = try? JSONDecoder().decode(ResumeData.self, from: data) {
+            return bundled
+        }
         #endif
 
         // 3. In-memory baseline fallback
