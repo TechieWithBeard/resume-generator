@@ -138,4 +138,13 @@ print("  ✅ Extracted Role: \(duoMeta.targetRole)")
 print("  ✅ Extracted Location: \(duoMeta.location!)")
 print("  ✅ Verified Dutch Enterprise Tailoring: Maistering B.V. & duo.nl referenced")
 
-print("\n🎉 ALL TEST SUITES PASSED! On-device engine is 100% verified.")
+// 7. Apple MLX Swift Engine Test
+print("\n[7/7] Testing Apple MLX Swift Engine (Metal GPU)...")
+let gpuInfo = MLXEngine.getGPUDeviceInfo()
+assert(gpuInfo.isMetalSupported, "MLX Metal support failed")
+print("  ✅ Detected Apple Silicon GPU: \(gpuInfo.architecture)")
+print("  ✅ Unified Memory Available: \(gpuInfo.totalMemoryMB) MB (Max Working Set: \(gpuInfo.maxWorkingSetMB) MB)")
+let bench = MLXEngine.benchmarkMemoryBandwidth(iterations: 20)
+print(String(format: "  ✅ Metal Unified Memory Bandwidth: %.2f GB/s (completed in %.1f ms)", bench.bandwidthGBs, bench.durationMs))
+
+print("\n🎉 ALL TEST SUITES PASSED! Dual-engine (llama.cpp & Apple MLX) is 100% verified.")

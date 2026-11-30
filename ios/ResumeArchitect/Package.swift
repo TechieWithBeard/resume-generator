@@ -17,6 +17,9 @@ let package = Package(
             targets: ["ResumeArchitectRunner"]
         )
     ],
+    dependencies: [
+        .package(url: "https://github.com/ml-explore/mlx-swift", from: "0.21.0"),
+    ],
     targets: [
         .binaryTarget(
             name: "llama",
@@ -25,7 +28,9 @@ let package = Package(
         .target(
             name: "ResumeArchitectCore",
             dependencies: [
-                "llama"
+                "llama",
+                .product(name: "MLX", package: "mlx-swift"),
+                .product(name: "MLXNN", package: "mlx-swift"),
             ],
             resources: [
                 .process("Resources")
