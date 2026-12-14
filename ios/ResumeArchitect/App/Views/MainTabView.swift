@@ -1,7 +1,4 @@
 import SwiftUI
-#if canImport(WebKit)
-import WebKit
-#endif
 
 public struct MainTabView: View {
     @StateObject private var profileStore = ProfileStore.shared
@@ -12,6 +9,7 @@ public struct MainTabView: View {
     @State private var currentAudit: CompetencyAuditReport? = nil
     @State private var currentScoreReport: ResumeScoreReport
     @State private var currentHiringNote: String
+    @State private var currentStrictOnePage: Bool = true
     @State private var selectedTab: Int = 0
 
     public init() {
@@ -24,12 +22,13 @@ public struct MainTabView: View {
     public var body: some View {
         TabView(selection: $selectedTab) {
             JobInputView(
-                onGenerated: { resume, audit, score, note in
+                onGenerated: { resume, audit, score, note, strictOnePage in
                     self.currentResume = resume
                     self.currentAudit = audit
                     self.currentScoreReport = score
                     self.currentHiringNote = note
-                    self.selectedTab = 1 // Switch to Preview
+                    self.currentStrictOnePage = strictOnePage
+                    self.selectedTab = 1
                 }
             )
             .tabItem {
@@ -40,7 +39,8 @@ public struct MainTabView: View {
             ResumePreviewView(
                 resume: currentResume,
                 scoreReport: currentScoreReport,
-                hiringNote: currentHiringNote
+                hiringNote: currentHiringNote,
+                strictOnePage: currentStrictOnePage
             )
             .tabItem {
                 Label("Preview & PDF", systemImage: "doc.text.viewfinder")
@@ -63,6 +63,7 @@ public struct MainTabView: View {
                 onSelectHistory: { item in
                     self.currentResume = item.resumeData
                     self.currentHiringNote = item.hiringNote ?? ""
+                    self.currentStrictOnePage = (item.documentType != "cv")
                     self.currentScoreReport = ResumeScoreChecker.audit(
                         resume: item.resumeData,
                         targetRole: item.role,

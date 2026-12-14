@@ -129,6 +129,32 @@ async def app(scope, receive, send):
         await send({"type": "http.response.body", "body": body})
         return
 
+    # Route: POST /api/resume/rephrase-bullet (AI-rephrases a draft experience bullet point)
+    if path == "/api/resume/rephrase-bullet" and method == "POST":
+        raw = await read_body(receive)
+        data = json.loads(raw.decode("utf-8")) if raw else {}
+        bullet_text = str(data.get("text") or "").strip()
+        if not bullet_text:
+            status, headers, body = send_json({"success": False, "error": "Bullet text is required."}, status=400)
+            await send({"type": "http.response.start", "status": status, "headers": headers})
+            await send({"type": "http.response.body", "body": body})
+            return
+        role = str(data.get("role") or "").strip()
+        company = str(data.get("company") or "").strip()
+        llm_cfg_data = data.get("llm_config")
+        cfg = LLMConfig.model_validate(llm_cfg_data) if llm_cfg_data else None
+
+        result = await generator_chain.rephrase_bullet(
+            text=bullet_text,
+            role=role,
+            company=company,
+            config=cfg,
+        )
+        status, headers, body = send_json(result)
+        await send({"type": "http.response.start", "status": status, "headers": headers})
+        await send({"type": "http.response.body", "body": body})
+        return
+
     # Route: POST /api/resume/upload (Ingests PDF, DOCX, TXT, MD, JSON resumes)
     if path == "/api/resume/upload" and method == "POST":
         raw = await read_body(receive)
@@ -364,6 +390,7 @@ async def app(scope, receive, send):
                 base_resume=base_res,
                 config=cfg,
                 template_id=tmpl_id,
+                template_config=stream_req.template_config,
             ):
                 event_type = event.get("type", "message")
                 payload = f"event: {event_type}\ndata: {json.dumps(event)}\n\n"

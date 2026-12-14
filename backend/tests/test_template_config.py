@@ -8,8 +8,12 @@ Tests:
 """
 
 import asyncio
+import importlib
 import json
+import tempfile
 import unittest
+from pathlib import Path
+from unittest.mock import patch
 from backend.app.models.resume import (
     ResumeData,
     TemplateConfig,
@@ -22,6 +26,16 @@ from backend.app.main import app
 class TestTemplateConfig(unittest.TestCase):
 
     def setUp(self):
+        resume_store_mod = importlib.import_module("backend.app.services.resume_store")
+        self._tmpdir = tempfile.TemporaryDirectory()
+        tmp_dir = Path(self._tmpdir.name)
+        self._patch_data_dir = patch.object(resume_store_mod, "DATA_DIR", tmp_dir)
+        self._patch_cfg_path = patch.object(
+            resume_store_mod, "TEMPLATE_CONFIG_PATH", tmp_dir / "template_config.json"
+        )
+        self._patch_data_dir.start()
+        self._patch_cfg_path.start()
+
         self.sample_resume = ResumeData(
             name="Alex Morgan",
             title="Principal Enterprise Architect",
@@ -33,8 +47,11 @@ class TestTemplateConfig(unittest.TestCase):
         )
 
     def tearDown(self):
-        # Reset template config to avoid side effects
+        # Reset isolated template config and clean up patches/tempdir
         resume_store.reset_template_config()
+        self._patch_cfg_path.stop()
+        self._patch_data_dir.stop()
+        self._tmpdir.cleanup()
 
     def test_default_template_config(self):
         """Verifies default template configuration attributes."""

@@ -9,13 +9,18 @@ Tests:
 
 import unittest
 import asyncio
+import importlib
 import json
+import tempfile
+from pathlib import Path
+from unittest.mock import patch
 from backend.app.models.resume import (
     ResumeData,
     ExperienceItem,
     EducationItem,
     JobInput,
     LLMConfig,
+    TemplateConfig,
 )
 from backend.app.services.resume_store import resume_store
 from backend.app.services.template_engine import template_engine
@@ -336,6 +341,18 @@ class TestResumeGenerator(unittest.TestCase):
         self.assertEqual(href, "https://www.linkedin.com/in/vishnu-thankappan-7bbb0675")
         self.assertEqual(label, "linkedin.com/in/vishnu-thankappan-7bbb0675")
 
+        href, label = template_engine._format_url("www.linkedin.com/in/vishnu-thankappan", "linkedin")
+        self.assertEqual(href, "https://www.linkedin.com/in/vishnu-thankappan")
+        self.assertEqual(label, "linkedin.com/in/vishnu-thankappan")
+
+        href, label = template_engine._format_url("linkedin.com/in/www.linkedin.com/in/vishnu-thankappan", "linkedin")
+        self.assertEqual(href, "https://www.linkedin.com/in/vishnu-thankappan")
+        self.assertEqual(label, "linkedin.com/in/vishnu-thankappan")
+
+        href, label = template_engine._format_url("www.github.com/TechieWithBeard", "github")
+        self.assertEqual(href, "https://github.com/TechieWithBeard")
+        self.assertEqual(label, "github.com/TechieWithBeard")
+
         href, label = template_engine._format_url("github/TechieWithBeard", "github")
         self.assertEqual(href, "https://github.com/TechieWithBeard")
         self.assertEqual(label, "github.com/TechieWithBeard")
@@ -364,6 +381,8 @@ class TestResumeGenerator(unittest.TestCase):
         self.assertIn('target="_blank"', html_modern)
         self.assertIn('rel="noopener noreferrer"', html_modern)
         self.assertNotIn('href="linkedin/', html_modern)
+        self.assertIn('<span class="contact-icon">🔗 </span><a href="https://www.linkedin.com/in/vishnu-thankappan"', html_modern)
+        self.assertIn('>linkedin.com/in/vishnu-thankappan</a>', html_modern)
 
         # 4. Test executive template rendering
         html_exec = template_engine.render(resume, template_id="executive")
@@ -371,6 +390,7 @@ class TestResumeGenerator(unittest.TestCase):
         self.assertIn('href="https://github.com/TechieWithBeard"', html_exec)
         self.assertIn('href="https://techiewithbeard.dev"', html_exec)
         self.assertNotIn('href="linkedin/', html_exec)
+        self.assertIn('<span class="contact-icon">🔗 </span><a href="https://www.linkedin.com/in/vishnu-thankappan"', html_exec)
 
         # 5. Test CV executive template rendering
         html_cv = template_engine.render(resume, template_id="cv_executive")
@@ -379,6 +399,7 @@ class TestResumeGenerator(unittest.TestCase):
         self.assertIn('href="https://techiewithbeard.dev"', html_cv)
         self.assertIn("Portfolio", html_cv)
         self.assertNotIn('href="linkedin/', html_cv)
+        self.assertIn('<span class="contact-icon">🔗 </span><a href="https://www.linkedin.com/in/vishnu-thankappan"', html_cv)
 
     def test_company_extraction_clean_name(self):
         """Ensures company extraction extracts concise company names and avoids sentence leakage."""
@@ -829,57 +850,64 @@ Strong computer science fundamentals: data structures, algorithms, design patter
         self.assertIn(base.education[0].institution, html)
 
     def test_generation_history_persistence(self):
-        """Tests saving, querying, and deleting generation history entries."""
-        # Clean baseline
-        resume_store.clear_history()
-        self.assertEqual(len(resume_store.get_history()), 0)
+        """Tests saving, querying, and deleting generation history entries in an isolated directory."""
+        resume_store_mod = importlib.import_module("backend.app.services.resume_store")
+        with tempfile.TemporaryDirectory() as tmpdir:
+            tmp_dir = Path(tmpdir)
+            tmp_history = tmp_dir / "resume_history.json"
+            with patch.object(resume_store_mod, "DATA_DIR", tmp_dir), patch.object(
+                resume_store_mod, "HISTORY_PATH", tmp_history
+            ):
+                # Clean baseline
+                resume_store.clear_history()
+                self.assertEqual(len(resume_store.get_history()), 0)
 
-        # Save an entry
-        entry = {
-            "company": "Capgemini Engineering",
-            "role": "Senior Frontend Angular Engineer",
-            "document_type": "resume",
-            "template_id": "modern",
-            "match_score": 94,
-            "resume": self.sample_base.model_dump(),
-            "html": "<html><body><h1>Vishnu Thankappan</h1></body></html>",
-            "hiring_note": "Dear Hiring Team at Capgemini...",
-        }
-        saved = resume_store.save_history_entry(entry)
-        self.assertIsNotNone(saved.get("id"))
-        self.assertEqual(saved["company"], "Capgemini Engineering")
+                # Save an entry
+                entry = {
+                    "company": "Capgemini Engineering",
+                    "role": "Senior Frontend Angular Engineer",
+                    "document_type": "resume",
+                    "template_id": "modern",
+                    "match_score": 94,
+                    "resume": self.sample_base.model_dump(),
+                    "html": "<html><body><h1>Vishnu Thankappan</h1></body></html>",
+                    "hiring_note": "Dear Hiring Team at Capgemini...",
+                }
+                saved = resume_store.save_history_entry(entry)
+                self.assertIsNotNone(saved.get("id"))
+                self.assertEqual(saved["company"], "Capgemini Engineering")
 
-        # Query history
-        hist = resume_store.get_history()
-        self.assertEqual(len(hist), 1)
-        self.assertEqual(hist[0]["company"], "Capgemini Engineering")
-        self.assertEqual(hist[0]["role"], "Senior Frontend Angular Engineer")
+                # Query history
+                hist = resume_store.get_history()
+                self.assertEqual(len(hist), 1)
+                self.assertEqual(hist[0]["company"], "Capgemini Engineering")
+                self.assertEqual(hist[0]["role"], "Senior Frontend Angular Engineer")
 
-        # Save second entry
-        entry2 = {
-            "company": "Google",
-            "role": "Staff Frontend Engineer",
-            "document_type": "cv",
-            "template_id": "executive",
-            "match_score": 96,
-            "resume": self.sample_base.model_dump(),
-        }
-        saved2 = resume_store.save_history_entry(entry2)
-        hist2 = resume_store.get_history()
-        self.assertEqual(len(hist2), 2)
-        # Newest entry is first
-        self.assertEqual(hist2[0]["company"], "Google")
+                # Save second entry
+                entry2 = {
+                    "company": "Google",
+                    "role": "Staff Frontend Engineer",
+                    "document_type": "cv",
+                    "template_id": "executive",
+                    "match_score": 96,
+                    "resume": self.sample_base.model_dump(),
+                }
+                saved2 = resume_store.save_history_entry(entry2)
+                hist2 = resume_store.get_history()
+                self.assertEqual(len(hist2), 2)
+                # Newest entry is first
+                self.assertEqual(hist2[0]["company"], "Google")
 
-        # Delete single entry
-        deleted = resume_store.delete_history_entry(saved["id"])
-        self.assertTrue(deleted)
-        hist_after_del = resume_store.get_history()
-        self.assertEqual(len(hist_after_del), 1)
-        self.assertEqual(hist_after_del[0]["company"], "Google")
+                # Delete single entry
+                deleted = resume_store.delete_history_entry(saved["id"])
+                self.assertTrue(deleted)
+                hist_after_del = resume_store.get_history()
+                self.assertEqual(len(hist_after_del), 1)
+                self.assertEqual(hist_after_del[0]["company"], "Google")
 
-        # Clear all
-        resume_store.clear_history()
-        self.assertEqual(len(resume_store.get_history()), 0)
+                # Clear all
+                resume_store.clear_history()
+                self.assertEqual(len(resume_store.get_history()), 0)
 
     def test_thermo_fisher_lead_ui_engineer_alignment(self):
         """Verifies end-to-end alignment for Thermo Fisher Scientific Lead UI Engineer role."""
@@ -921,12 +949,15 @@ Strong computer science fundamentals: data structures, algorithms, design patter
         # Perform heuristic alignment
         aligned = generator_chain._align_resume_heuristically(base, audit, target_role, comp)
 
-        # 1. Summary mentions Lead role, leadership/governance, and data visualization
+        # 1. Summary mentions Lead role alignment, leadership/governance, and data visualization without promoting headline title
+        self.assertEqual(aligned.title, base.title)
+        self.assertEqual(aligned.target_role, "Lead UI Engineer")
         self.assertIn("Lead UI Engineer", aligned.summary)
+        self.assertFalse(aligned.summary.lower().startswith("accomplished lead ui engineer"))
         self.assertIn("data visualization", aligned.summary.lower())
 
-        # 2. Tagline contains Lead UI Architecture and Data Visualization
-        self.assertIn("Lead UI Engineer Architecture", aligned.tagline)
+        # 2. Tagline contains Enterprise Architecture and Data Visualization (no unverified Lead title promotion)
+        self.assertIn("Enterprise Architecture", aligned.tagline)
         self.assertIn("Data Visualization", aligned.tagline)
 
         # 3. Experience highlight for visualization is refactored and ranked high
@@ -943,6 +974,200 @@ Strong computer science fundamentals: data structures, algorithms, design patter
         # 4. Skills contains data visualization & dashboards category
         self.assertIn("data visualization & dashboards", aligned.skills)
         self.assertTrue(any("highcharts" in s.lower() or "echarts" in s.lower() for s in aligned.skills["data visualization & dashboards"]))
+
+    def test_jiohotstar_staff_sde_no_title_promotion(self):
+        """Verifies Staff-level JDs extract company (JioHotstar) and never promote candidate title/summary to Staff."""
+        jio_jd = """
+        Job Summary: As a Staff Software Development Engineer, you will demonstrate strong independence and technical proficiency while collaborating effectively within the team.
+        About the team: At JioHotstar, the Viewer Experience (VX) org is at the heart of how millions discover, engage with, and fall in love with our platform.
+        Key Responsibilities:
+        Design and build applications to deliver a high performance system and highly engaging UI
+        Work with the engineering team to optimize applications for performance and scalability across Mobile, Web and Living Room devices
+        Skills & Attributes for success:
+        Strong experience in JavaScript language, especially React
+        Proficient understanding of code versioning tools Git
+        Familiarity with front-end build tools, such as Grunt or Gulp
+        """
+        keywords, target_role, comp, loc = generator_chain._extract_job_keywords(jio_jd)
+        self.assertEqual(comp, "JioHotstar")
+        self.assertIn("Staff Software Development Engineer", target_role)
+
+        base = resume_store.get_base_resume()
+        audit = generator_chain._perform_competency_audit(base, keywords, "Staff Software Development Engineer - Web")
+        aligned = generator_chain._align_resume_heuristically(
+            base, audit, target_role="Staff Software Development Engineer - Web", company=comp
+        )
+        self.assertEqual(aligned.title, base.title)
+        self.assertEqual(aligned.target_role, "Staff Software Development Engineer - Web")
+        self.assertEqual(aligned.target_company, "JioHotstar")
+        self.assertNotIn("Staff Software Development Engineer - Web Architecture", aligned.tagline or "")
+        self.assertFalse(aligned.summary.lower().startswith("accomplished staff"))
+        self.assertFalse(aligned.summary.lower().startswith("staff software"))
+
+        # Simulate LLM returning promoted title, promoted summary opening, and 'Target Company' placeholder
+        llm_promoted = base.model_copy(deep=True)
+        llm_promoted.title = "Staff Software Development Engineer - Web"
+        llm_promoted.summary = (
+            "Staff Software Development Engineer - Web with 7+ years of experience building fast, reliable, "
+            "and accessible web platforms at enterprise scale."
+        )
+        llm_promoted.target_company = "Target Company"
+
+        verified, audit_items = generator_chain._verify_anti_hallucination(
+            base,
+            llm_promoted,
+            target_role="Staff Software Development Engineer - Web",
+            company=comp,
+        )
+        self.assertEqual(verified.title, base.title)
+        self.assertEqual(verified.target_company, "JioHotstar")
+        self.assertTrue(verified.summary.startswith(base.title))
+        self.assertNotIn("Staff Software Development Engineer", verified.summary)
+        title_gate = next(a for a in audit_items if a.check == "Title & Seniority Invariance")
+        self.assertEqual(title_gate.status, "WARNING")
+
+    def test_promptwatch_company_extraction_and_discipline_honesty(self):
+        """Verifies Promptwatch is extracted (not Leidseplein) and unverified Full Stack title is not claimed in summary."""
+        promptwatch_jd = """
+        As our Senior Full-Stack Developer, you'll own features from start to finish: scope them with product and design.
+        About us & our engineering stackPromptwatch is building the leading platform for Generative Engine Optimization (GEO).
+        The stack is a TypeScript monorepo (React, Next.js, Fastify, Prisma, tRPC) on Postgres, Elasticsearch, Redis, and ClickHouse.
+        Build and run services on Google Cloud (CI/CD), testing (Vitest, Playwright), and code review standards.
+        Job requirements:
+        5+ years of experience building production web applications
+        Strong experience with TypeScript, React, and Node.js
+        Nice to have: Embeddings, semantic search, or retrieval (RAG) systems, Data visualization (Recharts, D3, or similar)
+        Benefits:
+        HQ at Leidseplein, in the heart of Amsterdam
+        """
+        keywords, target_role, comp, loc = generator_chain._extract_job_keywords(promptwatch_jd, "Senior Full Stack Engineer")
+        self.assertEqual(comp, "Promptwatch")
+        self.assertEqual(loc, "Amsterdam")
+
+        base = resume_store.get_base_resume()
+        audit = generator_chain._perform_competency_audit(base, keywords, target_role)
+        aligned = generator_chain._align_resume_heuristically(
+            base, audit, target_role=target_role, company=comp
+        )
+        self.assertEqual(aligned.title, base.title)
+        self.assertEqual(aligned.target_company, "Promptwatch")
+        self.assertIn("Promptwatch", aligned.summary)
+        self.assertNotIn("Leidseplein", aligned.summary)
+        self.assertNotIn("Highcharts/eCharts", aligned.tagline or "")
+        self.assertIn("React & TypeScript Architecture", aligned.tagline or "")
+        self.assertFalse(aligned.summary.lower().startswith("accomplished senior full stack"))
+
+    def test_rephrase_bullet_endpoint(self):
+        """Verifies POST /api/resume/rephrase-bullet polishes bullets and validates empty input."""
+        import asyncio
+        from backend.app.main import app
+
+        async def run_calls():
+            # 1. Empty text returns 400
+            msgs_400 = []
+            async def send_400(m): msgs_400.append(m)
+            async def recv_400():
+                return {"type": "http.request", "body": json.dumps({"text": "   "}).encode("utf-8"), "more_body": False}
+            await app({"type": "http", "method": "POST", "path": "/api/resume/rephrase-bullet", "headers": []}, recv_400, send_400)
+            self.assertEqual(next(m for m in msgs_400 if m["type"] == "http.response.start")["status"], 400)
+
+            # 2. Valid text with heuristic provider returns 200 and clean bullet
+            msgs_200 = []
+            async def send_200(m): msgs_200.append(m)
+            payload = json.dumps({
+                "text": "built react dashboard and improved page speed",
+                "role": "Senior Frontend Engineer",
+                "company": "AVEVA",
+                "llm_config": {"provider": "heuristic"},
+            }).encode("utf-8")
+            async def recv_200():
+                return {"type": "http.request", "body": payload, "more_body": False}
+            await app({"type": "http", "method": "POST", "path": "/api/resume/rephrase-bullet", "headers": []}, recv_200, send_200)
+            self.assertEqual(next(m for m in msgs_200 if m["type"] == "http.response.start")["status"], 200)
+            body = json.loads(next(m for m in msgs_200 if m["type"] == "http.response.body")["body"].decode("utf-8"))
+            self.assertTrue(body["success"])
+            self.assertTrue(body["rephrased"].startswith("Built react dashboard"))
+            self.assertTrue(body["rephrased"].endswith("."))
+
+        asyncio.run(run_calls())
+
+    def test_strict_one_page_condenses_bullets_and_layout(self):
+        """Verifies strict_one_page condenses multi-page highlights, projects, summary, and injects 1-page CSS."""
+        import asyncio
+        from backend.app.models.resume import JobInput, LLMConfig
+
+        base = resume_store.get_base_resume()
+        # Ensure base has > 4 bullets on first role to exercise compression
+        self.assertGreater(len(base.experience[0].highlights), 4)
+
+        async def run_one_page():
+            ji = JobInput(
+                job_description="Seeking a Senior Frontend Engineer skilled in TypeScript, React, Angular, Nx, and Playwright.",
+                target_title="Senior Frontend Engineer",
+                document_type="resume",
+                strict_one_page=True,
+            )
+            cfg = LLMConfig(provider="heuristic")
+            events = []
+            async for ev in generator_chain.generate_stream(ji, base, cfg, template_id="modern"):
+                events.append(ev)
+            return next(e for e in events if e["type"] == "complete")
+
+        complete = asyncio.run(run_one_page())
+        res = complete["resume"]
+        html = complete["html"]
+        audit_checks = {item["check"]: item for item in complete["audit"]["anti_hallucination_audit"]}
+
+        expected_role0_max = 5 if len(res.get("projects") or []) > 0 else 7
+        expected_role1_max = 3 if len(res.get("projects") or []) > 0 else 4
+        expected_role2_max = 2 if len(res.get("projects") or []) > 0 else 3
+        self.assertLessEqual(len(res["experience"][0]["highlights"]), expected_role0_max)
+        self.assertLessEqual(len(res["experience"][1]["highlights"]), expected_role1_max)
+        self.assertLessEqual(len(res["experience"][2]["highlights"]), expected_role2_max)
+        for exp in res["experience"]:
+            for h in exp["highlights"]:
+                self.assertLessEqual(len(h), 180)
+
+        self.assertLessEqual(len(res["summary"]), 480)
+        self.assertGreaterEqual(len(res["summary"]), 100)
+        self.assertLessEqual(len(res["projects"]), 2)
+        self.assertIn("Strict 1-Page Budget", audit_checks)
+        self.assertEqual(audit_checks["Strict 1-Page Budget"]["status"], "PASSED")
+        self.assertIn("margin: 8mm 10mm", html)
+        self.assertIn(".ats-banner {\n                display: none !important;", html)
+
+        # Ensure Executive (single-column) layout also gets 1-page compression and formatted camelCase skills
+        exec_cfg = TemplateConfig(template_id="executive", strict_one_page=True)
+        exec_html = template_engine.render(
+            ResumeData.model_validate(res),
+            template_id="executive",
+            base_resume=base,
+            config=exec_cfg,
+        )
+        self.assertIn("Frontend Architecture:", exec_html)
+        self.assertNotIn("Frontendarchitecture:", exec_html)
+        self.assertIn(".sec-heading, .section-title {", exec_html)
+        self.assertIn(".skills-block, .education-entry", exec_html)
+
+    def test_compact_bullet_text_no_broken_fragments(self):
+        """Verifies _compact_bullet_text preserves metrics and avoids mid-phrase broken endings."""
+        b1 = (
+            "Took full ownership of a large Nx monorepo supporting 5+ Angular applications — "
+            "restructuring CI/CD build pipelines and automation environments to cut build and test times by 25–35%, "
+            "enabling faster delivery across multiple teams."
+        )
+        out1 = generator_chain._compact_bullet_text(b1, max_chars=180)
+        self.assertNotRegex(out1, r"\bby\.$")
+        self.assertIn("25–35%", out1)
+
+        b2 = (
+            "Established a frontend testing strategy (unit, integration, e2e) using Karma, Cypress, "
+            "and Playwright, increasing regression confidence and supporting more frequent, stable releases."
+        )
+        out2 = generator_chain._compact_bullet_text(b2, max_chars=180)
+        self.assertLessEqual(len(out2), 180)
+        self.assertNotRegex(out2, r"\bstable\.$")
+        self.assertTrue(out2.endswith("Playwright.") or out2.endswith("releases."))
 
 
 if __name__ == "__main__":

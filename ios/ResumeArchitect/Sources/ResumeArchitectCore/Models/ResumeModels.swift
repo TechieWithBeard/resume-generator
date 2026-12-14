@@ -204,12 +204,14 @@ public struct JobInput: Codable, Equatable, Sendable {
     public var jobDescription: String?
     public var targetTitle: String?
     public var documentType: String
+    public var strictOnePage: Bool
     public var humanGuidance: [String: String]?
 
     enum CodingKeys: String, CodingKey {
         case jobDescription = "job_description"
         case targetTitle = "target_title"
         case documentType = "document_type"
+        case strictOnePage = "strict_one_page"
         case humanGuidance = "human_guidance"
     }
 
@@ -217,12 +219,23 @@ public struct JobInput: Codable, Equatable, Sendable {
         jobDescription: String? = nil,
         targetTitle: String? = nil,
         documentType: String = "resume",
+        strictOnePage: Bool = false,
         humanGuidance: [String: String]? = nil
     ) {
         self.jobDescription = jobDescription
         self.targetTitle = targetTitle
         self.documentType = documentType
+        self.strictOnePage = strictOnePage
         self.humanGuidance = humanGuidance
+    }
+
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        self.jobDescription = try c.decodeIfPresent(String.self, forKey: .jobDescription)
+        self.targetTitle = try c.decodeIfPresent(String.self, forKey: .targetTitle)
+        self.documentType = try c.decodeIfPresent(String.self, forKey: .documentType) ?? "resume"
+        self.strictOnePage = try c.decodeIfPresent(Bool.self, forKey: .strictOnePage) ?? false
+        self.humanGuidance = try c.decodeIfPresent([String: String].self, forKey: .humanGuidance)
     }
 }
 
@@ -345,6 +358,7 @@ public struct TemplateConfig: Codable, Equatable, Sendable {
     public var showProjects: Bool
     public var showCertifications: Bool
     public var showEducation: Bool
+    public var strictOnePage: Bool
     public var customCss: String?
 
     enum CodingKeys: String, CodingKey {
@@ -362,17 +376,18 @@ public struct TemplateConfig: Codable, Equatable, Sendable {
         case showProjects = "show_projects"
         case showCertifications = "show_certifications"
         case showEducation = "show_education"
+        case strictOnePage = "strict_one_page"
         case customCss = "custom_css"
     }
 
     public init(
         templateId: String = "modern",
-        primaryColor: String = "#0284c7",
+        primaryColor: String = "#0f172a",
         accentColor: String = "#0284c7",
         textColor: String = "#1e293b",
-        fontFamily: String = "system-ui, -apple-system, sans-serif",
-        fontSize: String = "11.5px",
-        lineHeight: String = "1.36",
+        fontFamily: String = "-apple-system, BlinkMacSystemFont, \"Segoe UI\", Roboto, sans-serif",
+        fontSize: String = "11px",
+        lineHeight: String = "1.34",
         density: String = "normal",
         headerLayout: String = "left",
         showTagline: Bool = true,
@@ -380,6 +395,7 @@ public struct TemplateConfig: Codable, Equatable, Sendable {
         showProjects: Bool = true,
         showCertifications: Bool = true,
         showEducation: Bool = true,
+        strictOnePage: Bool = false,
         customCss: String? = nil
     ) {
         self.templateId = templateId
@@ -396,7 +412,28 @@ public struct TemplateConfig: Codable, Equatable, Sendable {
         self.showProjects = showProjects
         self.showCertifications = showCertifications
         self.showEducation = showEducation
+        self.strictOnePage = strictOnePage
         self.customCss = customCss
+    }
+
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        self.templateId = try c.decodeIfPresent(String.self, forKey: .templateId) ?? "modern"
+        self.primaryColor = try c.decodeIfPresent(String.self, forKey: .primaryColor) ?? "#0f172a"
+        self.accentColor = try c.decodeIfPresent(String.self, forKey: .accentColor) ?? "#0284c7"
+        self.textColor = try c.decodeIfPresent(String.self, forKey: .textColor) ?? "#1e293b"
+        self.fontFamily = try c.decodeIfPresent(String.self, forKey: .fontFamily) ?? "-apple-system, BlinkMacSystemFont, \"Segoe UI\", Roboto, sans-serif"
+        self.fontSize = try c.decodeIfPresent(String.self, forKey: .fontSize) ?? "11px"
+        self.lineHeight = try c.decodeIfPresent(String.self, forKey: .lineHeight) ?? "1.34"
+        self.density = try c.decodeIfPresent(String.self, forKey: .density) ?? "normal"
+        self.headerLayout = try c.decodeIfPresent(String.self, forKey: .headerLayout) ?? "left"
+        self.showTagline = try c.decodeIfPresent(Bool.self, forKey: .showTagline) ?? true
+        self.showIcons = try c.decodeIfPresent(Bool.self, forKey: .showIcons) ?? true
+        self.showProjects = try c.decodeIfPresent(Bool.self, forKey: .showProjects) ?? true
+        self.showCertifications = try c.decodeIfPresent(Bool.self, forKey: .showCertifications) ?? true
+        self.showEducation = try c.decodeIfPresent(Bool.self, forKey: .showEducation) ?? true
+        self.strictOnePage = try c.decodeIfPresent(Bool.self, forKey: .strictOnePage) ?? false
+        self.customCss = try c.decodeIfPresent(String.self, forKey: .customCss)
     }
 }
 

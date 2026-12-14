@@ -435,6 +435,30 @@ export class ResumeGeneratorService {
    * Generates a concise, high-impact 'Message to the Hiring Team' tailored to the job description
    * explaining why the candidate is interested in working there (fits LinkedIn Easy Apply / Greenhouse).
    */
+  async rephraseBullet(
+    text: string,
+    role?: string,
+    company?: string
+  ): Promise<{ success: boolean; rephrased: string; provider?: string; error?: string }> {
+    const res = await fetch(`${this.API_BASE}/api/resume/rephrase-bullet`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        text,
+        role: role || '',
+        company: company || '',
+        llm_config: this.llmConfig(),
+      }),
+    });
+
+    if (!res.ok) {
+      const errData = await res.json().catch(() => ({}));
+      throw new Error(errData.error || `Failed to rephrase bullet (status ${res.status})`);
+    }
+
+    return await res.json();
+  }
+
   async generateHiringNote(jobInput: JobInput): Promise<{
     success: boolean;
     note: string;
@@ -485,11 +509,16 @@ export class ResumeGeneratorService {
       this.selectedTemplate.set('cv_executive');
     }
 
+    const strictOnePage = Boolean(enrichedInput.strict_one_page && (enrichedInput.document_type || 'resume') !== 'cv');
+    const currentCfg = { ...this.templateConfig(), strict_one_page: strictOnePage };
+    this.templateConfig.set(currentCfg);
+
     const payload = {
       job_input: enrichedInput,
       llm_config: this.llmConfig(),
       base_resume: this.baseResume(),
       template_id: this.selectedTemplate(),
+      template_config: currentCfg,
     };
 
 

@@ -212,6 +212,7 @@ class JobInput(BaseModel):
     linkedin_url: Optional[str] = None
     target_title: Optional[str] = None
     document_type: Literal["resume", "cv"] = "resume"
+    strict_one_page: bool = False
     human_guidance: Optional[Dict[str, Any]] = None
 
     @field_validator("target_title", mode="before")
@@ -273,6 +274,7 @@ class TemplateConfig(BaseModel):
     show_projects: bool = True
     show_certifications: bool = True
     show_education: bool = True
+    strict_one_page: bool = False
     custom_css: Optional[str] = ""
 
 

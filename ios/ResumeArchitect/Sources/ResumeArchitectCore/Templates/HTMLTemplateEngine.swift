@@ -7,7 +7,7 @@ public enum HTMLTemplateEngine {
         config: TemplateConfig? = nil
     ) -> String {
         let actualConfig = config ?? TemplateConfig(templateId: templateId)
-        
+
         switch templateId {
         case "cv_executive":
             return renderExecutiveCV(resume: resume, config: actualConfig)
@@ -18,6 +18,106 @@ public enum HTMLTemplateEngine {
         default:
             return renderModern(resume: resume, config: actualConfig)
         }
+    }
+
+    public static func escapeHTML(_ text: String) -> String {
+        text
+            .replacingOccurrences(of: "&", with: "&amp;")
+            .replacingOccurrences(of: "<", with: "&lt;")
+            .replacingOccurrences(of: ">", with: "&gt;")
+            .replacingOccurrences(of: "\"", with: "&quot;")
+    }
+
+    public static func formatSkillCategory(_ raw: String) -> String {
+        let withSpaces = raw
+            .replacingOccurrences(of: "([a-z0-9])([A-Z])", with: "$1 $2", options: .regularExpression)
+            .replacingOccurrences(of: "_", with: " ")
+        return withSpaces.capitalized
+    }
+
+    public static func formatURL(_ rawURL: String?, platform: String = "") -> (href: String, label: String) {
+        guard let rawInput = rawURL?.trimmingCharacters(in: .whitespacesAndNewlines), !rawInput.isEmpty else {
+            return ("", "")
+        }
+        let platformLow = platform.lowercased()
+        let rawLow = rawInput.lowercased()
+
+        if platformLow == "linkedin" || rawLow.contains("linkedin.com") || rawLow.hasPrefix("linkedin/") {
+            var clean = rawInput
+            while let regex = try? NSRegularExpression(pattern: "^(?:https?://)?(?:www\\.)?linkedin\\.com/(?:in/)?", options: [.caseInsensitive]) {
+                let r = NSRange(clean.startIndex..., in: clean)
+                let next = regex.stringByReplacingMatches(in: clean, options: [], range: r, withTemplate: "")
+                if next == clean { break }
+                clean = next
+            }
+            if let regex = try? NSRegularExpression(pattern: "^linkedin/(?:in/)?", options: [.caseInsensitive]) {
+                let r = NSRange(clean.startIndex..., in: clean)
+                clean = regex.stringByReplacingMatches(in: clean, options: [], range: r, withTemplate: "")
+            }
+            clean = clean.trimmingCharacters(in: CharacterSet(charactersIn: "/"))
+            let href = clean.isEmpty ? "https://www.linkedin.com" : "https://www.linkedin.com/in/\(clean)"
+            let label = clean.isEmpty ? "LinkedIn" : "linkedin.com/in/\(clean)"
+            return (href, label)
+        }
+
+        if platformLow == "github" || rawLow.contains("github.com") || rawLow.hasPrefix("github/") {
+            var clean = rawInput
+            while let regex = try? NSRegularExpression(pattern: "^(?:https?://)?(?:www\\.)?github\\.com/", options: [.caseInsensitive]) {
+                let r = NSRange(clean.startIndex..., in: clean)
+                let next = regex.stringByReplacingMatches(in: clean, options: [], range: r, withTemplate: "")
+                if next == clean { break }
+                clean = next
+            }
+            if let regex = try? NSRegularExpression(pattern: "^github/", options: [.caseInsensitive]) {
+                let r = NSRange(clean.startIndex..., in: clean)
+                clean = regex.stringByReplacingMatches(in: clean, options: [], range: r, withTemplate: "")
+            }
+            clean = clean.trimmingCharacters(in: CharacterSet(charactersIn: "/"))
+            let href = clean.isEmpty ? "https://github.com" : "https://github.com/\(clean)"
+            let label = clean.isEmpty ? "GitHub" : "github.com/\(clean)"
+            return (href, label)
+        }
+
+        let href = (rawLow.hasPrefix("http://") || rawLow.hasPrefix("https://")) ? rawInput : "https://\(rawInput)"
+        var label = rawInput
+        if let regex = try? NSRegularExpression(pattern: "^https?://(?:www\\.)?", options: [.caseInsensitive]) {
+            let r = NSRange(label.startIndex..., in: label)
+            label = regex.stringByReplacingMatches(in: label, options: [], range: r, withTemplate: "")
+        }
+        label = label.trimmingCharacters(in: CharacterSet(charactersIn: "/"))
+        return (href, label.isEmpty ? "Portfolio" : label)
+    }
+
+    private static func buildContactsHTML(resume: ResumeData, showIcons: Bool) -> String {
+        var items: [String] = []
+        if let phone = resume.phone, !phone.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+            let icon = showIcons ? "<span class=\"contact-icon\">📞 </span>" : ""
+            items.append("<span class=\"contact-item\">\(icon)\(escapeHTML(phone))</span>")
+        }
+        if let email = resume.email, !email.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+            let icon = showIcons ? "<span class=\"contact-icon\">✉ </span>" : ""
+            items.append("<span class=\"contact-item\">\(icon)\(escapeHTML(email))</span>")
+        }
+        if let li = resume.linkedin, !li.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+            let (href, label) = formatURL(li, platform: "linkedin")
+            let icon = showIcons ? "<span class=\"contact-icon\">🔗 </span>" : ""
+            items.append("<span class=\"contact-item\">\(icon)<a href=\"\(escapeHTML(href))\" target=\"_blank\" rel=\"noopener noreferrer\">\(escapeHTML(label))</a></span>")
+        }
+        if let gh = resume.github, !gh.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+            let (href, label) = formatURL(gh, platform: "github")
+            let icon = showIcons ? "<span class=\"contact-icon\">💻 </span>" : ""
+            items.append("<span class=\"contact-item\">\(icon)<a href=\"\(escapeHTML(href))\" target=\"_blank\" rel=\"noopener noreferrer\">\(escapeHTML(label))</a></span>")
+        }
+        if let port = resume.portfolio, !port.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+            let (href, label) = formatURL(port, platform: "portfolio")
+            let icon = showIcons ? "<span class=\"contact-icon\">🌐 </span>" : ""
+            items.append("<span class=\"contact-item\">\(icon)<a href=\"\(escapeHTML(href))\" target=\"_blank\" rel=\"noopener noreferrer\">\(escapeHTML(label))</a></span>")
+        }
+        if let loc = resume.location, !loc.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+            let icon = showIcons ? "<span class=\"contact-icon\">📍 </span>" : ""
+            items.append("<span class=\"contact-item\">\(icon)\(escapeHTML(loc))</span>")
+        }
+        return items.joined(separator: "")
     }
 
     public static func renderHiringNote(
@@ -33,78 +133,80 @@ public enum HTMLTemplateEngine {
         let paragraphs = noteText.components(separatedBy: "\n\n").map { p in
             let cleaned = p.trimmingCharacters(in: .whitespacesAndNewlines)
             if cleaned.hasPrefix("Hi ") || cleaned.hasPrefix("Dear ") {
-                return "<p style=\"font-weight: 600; margin-bottom: 16px;\">\(cleaned)</p>"
+                return "<p style=\"font-weight: 600; margin-bottom: 16px;\">\(escapeHTML(cleaned))</p>"
             } else if cleaned.hasPrefix("Best regards,") || cleaned.hasPrefix("Sincerely,") {
-                let lines = cleaned.components(separatedBy: .newlines).map { "<div style=\"line-height: 1.4;\">\($0)</div>" }.joined()
+                let lines = cleaned.components(separatedBy: .newlines).map { "<div style=\"line-height: 1.4;\">\(escapeHTML($0))</div>" }.joined()
                 return "<div style=\"margin-top: 24px; font-weight: 500;\">\(lines)</div>"
             } else {
-                return "<p style=\"margin-bottom: 14px; line-height: 1.6; text-align: justify;\">\(cleaned)</p>"
+                return "<p style=\"margin-bottom: 14px; line-height: 1.6; text-align: justify;\">\(escapeHTML(cleaned))</p>"
             }
         }.joined()
+
+        let contacts = buildContactsHTML(resume: resume, showIcons: false)
 
         return """
         <!DOCTYPE html>
         <html>
         <head>
           <meta charset="utf-8">
-          <title>\(name) - \(comp) Cover Letter</title>
+          <meta name="viewport" content="width=device-width, initial-scale=1.0">
+          <title>\(escapeHTML(name)) - \(escapeHTML(comp)) Cover Letter</title>
           <style>
-            @page { size: A4; margin: 20mm 15mm 20mm 15mm; }
+            @page { size: letter portrait; margin: 16mm 14mm; }
             body {
               font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
               color: #1e293b;
               margin: 0;
-              padding: 40px 48px;
+              padding: 28px 34px;
               background: #fff;
-              font-size: 11pt;
+              font-size: 10.5pt;
             }
             .header {
               border-bottom: 2px solid #0284c7;
-              padding-bottom: 16px;
-              margin-bottom: 24px;
+              padding-bottom: 12px;
+              margin-bottom: 20px;
             }
             .name { font-size: 20pt; font-weight: 800; color: #0f172a; letter-spacing: -0.5px; }
-            .title { font-size: 12pt; font-weight: 600; color: #0284c7; margin-top: 4px; }
-            .contacts { font-size: 9.5pt; color: #64748b; margin-top: 8px; }
+            .title { font-size: 11.5pt; font-weight: 600; color: #0284c7; margin-top: 3px; }
+            .contacts { display: flex; flex-wrap: wrap; gap: 6px 14px; font-size: 9pt; color: #475569; margin-top: 8px; }
+            .contacts a { color: #0284c7; text-decoration: none; }
             .meta-block {
               display: flex;
               justify-content: space-between;
-              font-size: 10pt;
+              font-size: 9.5pt;
               color: #475569;
-              margin-bottom: 20px;
+              margin-bottom: 18px;
             }
             .subject-banner {
               background: #f0f9ff;
               border-left: 4px solid #0284c7;
               padding: 10px 14px;
               font-weight: 700;
-              font-size: 11pt;
+              font-size: 10.5pt;
               color: #0369a1;
-              margin-bottom: 24px;
+              margin-bottom: 20px;
             }
           </style>
         </head>
         <body>
           <div class="header">
-            <div class="name">\(name.uppercased())</div>
-            <div class="title">\(resume.title)</div>
-            <div class="contacts">
-              \(resume.email ?? "") &bull; \(resume.linkedin ?? "") &bull; \(resume.portfolio ?? "")
-            </div>
+            <div class="name">\(escapeHTML(name))</div>
+            <div class="title">\(escapeHTML(resume.title))</div>
+            <div class="contacts">\(contacts)</div>
           </div>
 
           <div class="meta-block">
             <div>
               <strong>To:</strong> The Hiring Team<br>
-              <strong>Company:</strong> \(comp)
+              <strong>Company:</strong> \(escapeHTML(comp))
             </div>
             <div style="text-align: right;">
-              <strong>Date:</strong> \(currentDateString())
+              <strong>Date:</strong> \(escapeHTML(currentDateString()))
             </div>
           </div>
 
           <div class="subject-banner">
-            RE: Application for \(role) at \(comp)
+            RE: Application for \(escapeHTML(role)) at \(escapeHTML(comp))
           </div>
 
           <div class="content">
@@ -115,113 +217,138 @@ public enum HTMLTemplateEngine {
         """
     }
 
+    private static func onePageOverrideCSS(_ config: TemplateConfig) -> String {
+        guard config.strictOnePage else { return "" }
+        return """
+        @page { size: letter portrait; margin: 8mm 10mm; }
+        body { font-size: 10.8px !important; line-height: 1.32 !important; }
+        .resume-paper { padding: 18px 24px !important; }
+        .header { margin-bottom: 8px !important; padding-bottom: 7px !important; }
+        .name { font-size: 19pt !important; }
+        .contacts { margin-top: 4px !important; gap: 4px 10px !important; font-size: 8.2pt !important; }
+        .section { margin-bottom: 8px !important; }
+        .section-title { margin: 8px 0 4px 0 !important; font-size: 9.5pt !important; padding-bottom: 2px !important; }
+        .exp-item { margin-bottom: 6px !important; padding-bottom: 5px !important; }
+        .exp-bullets li { margin-bottom: 2px !important; }
+        """
+    }
+
     private static func renderModern(resume: ResumeData, config: TemplateConfig) -> String {
-        let skillsHtml = resume.skills.map { cat, items in
-            let badges = items.map { "<span class=\"badge\">\($0)</span>" }.joined(separator: " ")
-            return "<div class=\"skill-category\"><strong>\(cat):</strong> \(badges)</div>"
-        }.joined()
+        let contacts = buildContactsHTML(resume: resume, showIcons: config.showIcons)
+        let orderedSkills = resume.skills.sorted { $0.key < $1.key }
+        let skillPills = orderedSkills.flatMap { _, items in
+            items.map { "<span class=\"skill-pill\">\(escapeHTML($0))</span>" }
+        }.joined(separator: "")
 
         let experienceHtml = resume.experience.map { exp in
-            let bullets = exp.highlights.map { "<li>\($0)</li>" }.joined()
+            let bullets = exp.highlights.map { "<li>\(escapeHTML($0))</li>" }.joined()
+            let loc = exp.location.map { " • \(escapeHTML($0))" } ?? ""
             return """
-            <div class=\"exp-item\">
-              <div class=\"exp-header\">
-                <span class=\"exp-role\">\(exp.role)</span>
-                <span class=\"exp-period\">\(exp.period)</span>
-              </div>
-              <div class=\"exp-company\">\(exp.company) \(exp.location != nil ? "• \(exp.location!)" : "")</div>
-              <ul class=\"exp-bullets\">\(bullets)</ul>
+            <div class="exp-item">
+              <div class="exp-role">\(escapeHTML(exp.role))</div>
+              <div class="exp-company">\(escapeHTML(exp.company))</div>
+              <div class="exp-meta">\(escapeHTML(exp.period))\(loc)</div>
+              <ul class="exp-bullets">\(bullets)</ul>
             </div>
             """
         }.joined()
 
         let educationHtml = resume.education.map { edu in
             """
-            <div class=\"edu-item\">
-              <span class=\"edu-degree\">\(edu.degree)</span> &bull; 
-              <span class=\"edu-school\">\(edu.institution)</span> 
-              <span class=\"edu-period\">(\(edu.period))</span>
+            <div class="side-entry">
+              <div class="side-entry-title">\(escapeHTML(edu.degree))</div>
+              <div class="side-entry-sub">\(escapeHTML(edu.institution))</div>
+              <div class="side-entry-meta">\(escapeHTML(edu.period))</div>
             </div>
             """
         }.joined()
+
+        let taglineHtml = (config.showTagline && !(resume.tagline ?? "").isEmpty)
+            ? "<div class=\"title-tagline\">\(escapeHTML(resume.title)) &bull; \(escapeHTML(resume.tagline ?? ""))</div>"
+            : "<div class=\"title-tagline\">\(escapeHTML(resume.title))</div>"
 
         return """
         <!DOCTYPE html>
         <html>
         <head>
-          <meta charset=\"utf-8\">
-          <title>\(resume.name) - Resume</title>
+          <meta charset="utf-8">
+          <meta name="viewport" content="width=device-width, initial-scale=1.0">
+          <title>\(escapeHTML(resume.name)) - Resume</title>
           <style>
-            @page { size: A4; margin: 12mm 15mm 12mm 15mm; }
+            @page { size: letter portrait; margin: 9mm 10mm; }
+            * { box-sizing: border-box; margin: 0; padding: 0; }
             body {
               font-family: \(config.fontFamily);
               font-size: \(config.fontSize);
               line-height: \(config.lineHeight);
               color: \(config.textColor);
-              margin: 0; padding: 24px 32px;
               background: #fff;
             }
-            .header { border-bottom: 2.5px solid \(config.primaryColor); padding-bottom: 12px; margin-bottom: 14px; }
-            .name { font-size: 19pt; font-weight: 800; color: #0f172a; margin: 0; letter-spacing: -0.3px; }
-            .title { font-size: 12pt; font-weight: 600; color: \(config.primaryColor); margin: 3px 0; }
-            .tagline { font-size: 9.5pt; color: #475569; font-style: italic; margin-bottom: 6px; }
-            .contacts { font-size: 9pt; color: #64748b; }
-            .section { margin-bottom: 13px; }
+            .resume-paper { padding: 20px 24px; max-width: 840px; margin: 0 auto; }
+            .header { margin-bottom: 12px; }
+            .name { font-size: 20pt; font-weight: 800; color: \(config.accentColor); letter-spacing: -0.4px; line-height: 1.1; }
+            .title-tagline { font-size: 9.8pt; font-weight: 600; color: #334155; margin-top: 3px; }
+            .contacts { display: flex; flex-wrap: wrap; gap: 5px 12px; font-size: 8.5pt; color: #475569; margin-top: 6px; }
+            .contact-item { display: inline-flex; align-items: center; gap: 3px; }
+            .contact-item a { color: \(config.accentColor); text-decoration: none; }
+            .columns { display: grid; grid-template-columns: 1.58fr 1fr; column-gap: 18px; align-items: start; }
+            .section { margin-bottom: 11px; }
             .section-title {
-              font-size: 11pt; font-weight: 700; color: \(config.primaryColor);
-              text-transform: uppercase; letter-spacing: 0.8px;
-              border-bottom: 1px solid #e2e8f0; padding-bottom: 3px; margin-bottom: 8px;
+              font-size: 9.5pt; font-weight: 700; color: \(config.accentColor);
+              text-transform: uppercase; letter-spacing: 0.7px;
+              border-bottom: 1.5px solid \(config.accentColor); padding-bottom: 2px; margin-bottom: 7px;
             }
-            .summary-text { text-align: justify; margin: 0; }
-            .exp-item { margin-bottom: 11px; page-break-inside: avoid; }
-            .exp-header { display: flex; justify-content: space-between; font-weight: 700; color: #0f172a; }
-            .exp-company { font-weight: 600; color: #475569; font-size: 9.5pt; margin-bottom: 4px; }
-            .exp-period { font-size: 9pt; color: #64748b; }
-            .exp-bullets { margin: 4px 0 0 18px; padding: 0; }
-            .exp-bullets li { margin-bottom: 3px; text-align: justify; }
-            .skill-category { margin-bottom: 5px; line-height: 1.5; }
-            .badge {
-              display: inline-block; background: #f1f5f9; color: #334155;
-              padding: 1.5px 6px; border-radius: 4px; font-size: 8.5pt; margin: 1px 2px;
-              border: 1px solid #e2e8f0; font-weight: 500;
+            .summary-text { font-size: 9.2pt; line-height: 1.38; color: #334155; }
+            .exp-item { margin-bottom: 9px; padding-bottom: 7px; border-bottom: 1px dashed #cbd5e1; page-break-inside: avoid; }
+            .exp-item:last-child { border-bottom: none; padding-bottom: 0; }
+            .exp-role { font-weight: 700; font-size: 10pt; color: #0f172a; }
+            .exp-company { font-weight: 600; font-size: 9pt; color: \(config.accentColor); }
+            .exp-meta { font-size: 8pt; color: #64748b; margin: 1px 0 4px 0; }
+            .exp-bullets { margin-left: 15px; }
+            .exp-bullets li { margin-bottom: 2.5px; font-size: 9pt; }
+            .skills-grid { display: flex; flex-wrap: wrap; gap: 4px; }
+            .skill-pill {
+              display: inline-block; background: #f8fafc; color: #1e293b;
+              border: 1px solid #cbd5e1; border-radius: 4px;
+              padding: 2px 6px; font-size: 7.8pt; font-weight: 500;
             }
-            .edu-item { margin-bottom: 4px; font-size: 9.5pt; }
-            .edu-degree { font-weight: 700; color: #0f172a; }
-            .edu-school { color: #475569; }
-            .edu-period { color: #64748b; font-size: 9pt; }
+            .side-entry { margin-bottom: 7px; }
+            .side-entry-title { font-weight: 700; font-size: 8.8pt; color: #0f172a; }
+            .side-entry-sub { font-size: 8.3pt; color: #475569; }
+            .side-entry-meta { font-size: 7.8pt; color: #64748b; }
+            @media (max-width: 520px) {
+              .columns { grid-template-columns: 1fr; }
+            }
+            \(onePageOverrideCSS(config))
           </style>
         </head>
         <body>
-          <div class=\"header\">
-            <h1 class=\"name\">\(resume.name.uppercased())</h1>
-            <div class=\"title\">\(resume.title)</div>
-            \(resume.tagline != nil ? "<div class=\"tagline\">\(resume.tagline!)</div>" : "")
-            <div class=\"contacts\">
-              \(resume.location != nil ? "\(resume.location!) &bull; " : "")
-              \(resume.email != nil ? "\(resume.email!) &bull; " : "")
-              \(resume.linkedin != nil ? "\(resume.linkedin!) &bull; " : "")
-              \(resume.portfolio ?? "")
+          <div class="resume-paper">
+            <div class="header">
+              <h1 class="name">\(escapeHTML(resume.name))</h1>
+              \(taglineHtml)
+              <div class="contacts">\(contacts)</div>
             </div>
-          </div>
 
-          <div class=\"section\">
-            <div class=\"section-title\">Executive Summary</div>
-            <p class=\"summary-text\">\(resume.summary)</p>
-          </div>
-
-          <div class=\"section\">
-            <div class=\"section-title\">Core Competencies & Technologies</div>
-            \(skillsHtml)
-          </div>
-
-          <div class=\"section\">
-            <div class=\"section-title\">Professional Experience</div>
-            \(experienceHtml)
-          </div>
-
-          <div class=\"section\">
-            <div class=\"section-title\">Education</div>
-            \(educationHtml)
+            <div class="columns">
+              <div class="col-main">
+                <div class="section">
+                  <div class="section-title">Experience</div>
+                  \(experienceHtml)
+                </div>
+              </div>
+              <div class="col-side">
+                <div class="section">
+                  <div class="section-title">Summary</div>
+                  <p class="summary-text">\(escapeHTML(resume.summary))</p>
+                </div>
+                <div class="section">
+                  <div class="section-title">Skills</div>
+                  <div class="skills-grid">\(skillPills)</div>
+                </div>
+                \(config.showEducation && !resume.education.isEmpty ? "<div class=\"section\"><div class=\"section-title\">Education</div>\(educationHtml)</div>" : "")
+              </div>
+            </div>
           </div>
         </body>
         </html>
@@ -229,92 +356,107 @@ public enum HTMLTemplateEngine {
     }
 
     private static func renderExecutive(resume: ResumeData, config: TemplateConfig) -> String {
-        let skillsHtml = resume.skills.map { cat, items in
-            return "<div style=\"margin-bottom: 4px; font-size: 10pt;\"><strong>\(cat):</strong> \(items.joined(separator: ", "))</div>"
+        let contacts = buildContactsHTML(resume: resume, showIcons: config.showIcons)
+        let skillsHtml = resume.skills.sorted(by: { $0.key < $1.key }).map { cat, items in
+            "<div style=\"margin-bottom: 3px;\"><strong>\(escapeHTML(formatSkillCategory(cat))):</strong> \(escapeHTML(items.joined(separator: ", ")))</div>"
         }.joined()
 
         let experienceHtml = resume.experience.map { exp in
-            let bullets = exp.highlights.map { "<li style=\"margin-bottom: 3px;\">\($0)</li>" }.joined()
+            let bullets = exp.highlights.map { "<li>\(escapeHTML($0))</li>" }.joined()
+            let loc = exp.location.map { " — \(escapeHTML($0))" } ?? ""
             return """
-            <div style=\"margin-bottom: 12px; page-break-inside: avoid;\">
-              <div style=\"display: flex; justify-content: space-between; font-weight: bold; font-size: 11pt;\">
-                <span>\(exp.role)</span>
-                <span>\(exp.period)</span>
+            <div class="exp-item">
+              <div class="exp-header">
+                <span class="exp-role">\(escapeHTML(exp.role))</span>
+                <span class="exp-period">\(escapeHTML(exp.period))</span>
               </div>
-              <div style=\"font-style: italic; color: #333; margin-bottom: 4px; font-size: 10pt;\">\(exp.company) \(exp.location != nil ? "— \(exp.location!)" : "")</div>
-              <ul style=\"margin: 4px 0 0 20px; padding: 0;\">\(bullets)</ul>
+              <div class="exp-company">\(escapeHTML(exp.company))\(loc)</div>
+              <ul class="exp-bullets">\(bullets)</ul>
             </div>
             """
         }.joined()
 
         let educationHtml = resume.education.map { edu in
             """
-            <div style=\"margin-bottom: 4px; font-size: 10pt;\">
-              <strong>\(edu.degree)</strong>, \(edu.institution) <span style=\"color: #555;\">(\(edu.period))</span>
+            <div class="edu-row">
+              <span><strong>\(escapeHTML(edu.degree))</strong>, \(escapeHTML(edu.institution))</span>
+              <span class="edu-period">\(escapeHTML(edu.period))</span>
             </div>
             """
         }.joined()
+
+        let taglineHtml = (config.showTagline && !(resume.tagline ?? "").isEmpty)
+            ? " &bull; \(escapeHTML(resume.tagline ?? ""))"
+            : ""
 
         return """
         <!DOCTYPE html>
         <html>
         <head>
-          <meta charset=\"utf-8\">
-          <title>\(resume.name) - Executive Resume</title>
+          <meta charset="utf-8">
+          <meta name="viewport" content="width=device-width, initial-scale=1.0">
+          <title>\(escapeHTML(resume.name)) - Executive Resume</title>
           <style>
-            @page { size: A4; margin: 15mm 18mm 15mm 18mm; }
+            @page { size: letter portrait; margin: 9mm 11mm; }
+            * { box-sizing: border-box; }
             body {
-              font-family: Georgia, "Times New Roman", Times, serif;
-              font-size: 10.5pt;
-              line-height: 1.4;
-              color: #111;
-              margin: 0; padding: 28px 36px;
+              font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+              font-size: 10pt;
+              line-height: 1.36;
+              color: #111827;
+              margin: 0;
               background: #fff;
             }
-            .header { text-align: center; border-bottom: 2px solid #111; padding-bottom: 12px; margin-bottom: 16px; }
-            .name { font-size: 22pt; font-weight: normal; letter-spacing: 1.5px; text-transform: uppercase; margin: 0; }
-            .title { font-size: 12pt; font-style: italic; color: #333; margin-top: 4px; }
-            .tagline { font-size: 9.5pt; color: #444; margin-top: 4px; }
-            .contacts { font-size: 9pt; color: #444; margin-top: 6px; }
-            .section { margin-bottom: 14px; }
+            .resume-paper { padding: 22px 28px; max-width: 840px; margin: 0 auto; }
+            .header { border-bottom: 2px solid \(config.accentColor); padding-bottom: 10px; margin-bottom: 12px; }
+            .name { font-size: 21pt; font-weight: 800; color: \(config.accentColor); margin: 0 0 2px 0; }
+            .title-tagline { font-size: 10pt; font-style: italic; color: #334155; }
+            .contacts { display: flex; flex-wrap: wrap; gap: 5px 12px; font-size: 8.8pt; color: #475569; margin-top: 6px; }
+            .contact-item { display: inline-flex; align-items: center; gap: 3px; }
+            .contact-item a { color: \(config.accentColor); text-decoration: none; }
+            .section { margin-bottom: 11px; }
             .section-title {
-              font-size: 11pt; font-weight: bold; text-transform: uppercase;
-              letter-spacing: 1px; border-bottom: 1px solid #111; padding-bottom: 2px; margin-bottom: 8px;
+              font-size: 10pt; font-weight: 700; text-transform: uppercase;
+              letter-spacing: 0.7px; color: \(config.accentColor);
+              border-bottom: 1.5px solid \(config.accentColor); padding-bottom: 2px; margin-bottom: 7px;
             }
-            .summary-text { text-align: justify; margin: 0; }
+            .exp-item { margin-bottom: 9px; padding-bottom: 7px; border-bottom: 1px solid #e5e7eb; page-break-inside: avoid; }
+            .exp-item:last-child { border-bottom: none; }
+            .exp-header { display: flex; justify-content: space-between; font-weight: 700; }
+            .exp-role { color: \(config.primaryColor); }
+            .exp-period { font-size: 8.8pt; color: #4b5563; }
+            .exp-company { font-style: italic; color: \(config.accentColor); font-size: 9.2pt; margin-bottom: 3px; }
+            .exp-bullets { margin: 2px 0 0 18px; padding: 0; }
+            .exp-bullets li { margin-bottom: 2.5px; font-size: 9.2pt; }
+            .edu-row { display: flex; justify-content: space-between; font-size: 9.2pt; margin-bottom: 3px; }
+            .edu-period { color: #64748b; }
+            \(onePageOverrideCSS(config))
           </style>
         </head>
         <body>
-          <div class=\"header\">
-            <h1 class=\"name\">\(resume.name)</h1>
-            <div class=\"title\">\(resume.title)</div>
-            \(resume.tagline != nil ? "<div class=\"tagline\">\(resume.tagline!)</div>" : "")
-            <div class=\"contacts\">
-              \(resume.location != nil ? "\(resume.location!) &bull; " : "")
-              \(resume.email != nil ? "\(resume.email!) &bull; " : "")
-              \(resume.linkedin != nil ? "\(resume.linkedin!) &bull; " : "")
-              \(resume.portfolio ?? "")
+          <div class="resume-paper">
+            <div class="header">
+              <h1 class="name">\(escapeHTML(resume.name))</h1>
+              <div class="title-tagline">\(escapeHTML(resume.title))\(taglineHtml)</div>
+              <div class="contacts">\(contacts)</div>
             </div>
-          </div>
 
-          <div class=\"section\">
-            <div class=\"section-title\">Executive Summary</div>
-            <p class=\"summary-text\">\(resume.summary)</p>
-          </div>
+            <div class="section">
+              <div class="section-title">Summary</div>
+              <p style="margin:0; font-size: 9.3pt;">\(escapeHTML(resume.summary))</p>
+            </div>
 
-          <div class=\"section\">
-            <div class=\"section-title\">Core Areas of Expertise</div>
-            \(skillsHtml)
-          </div>
+            <div class="section">
+              <div class="section-title">Core Competencies</div>
+              <div style="font-size: 9pt;">\(skillsHtml)</div>
+            </div>
 
-          <div class=\"section\">
-            <div class=\"section-title\">Professional Experience</div>
-            \(experienceHtml)
-          </div>
+            <div class="section">
+              <div class="section-title">Professional Experience</div>
+              \(experienceHtml)
+            </div>
 
-          <div class=\"section\">
-            <div class=\"section-title\">Education & Credentials</div>
-            \(educationHtml)
+            \(config.showEducation && !resume.education.isEmpty ? "<div class=\"section\"><div class=\"section-title\">Education</div>\(educationHtml)</div>" : "")
           </div>
         </body>
         </html>
@@ -322,118 +464,95 @@ public enum HTMLTemplateEngine {
     }
 
     private static func renderCompact(resume: ResumeData, config: TemplateConfig) -> String {
-        let skillsHtml = resume.skills.map { cat, items in
-            return "<div style=\"margin-bottom: 2px; font-size: 8.5pt;\"><strong>\(cat):</strong> \(items.joined(separator: " • "))</div>"
+        var compactCfg = config
+        compactCfg.strictOnePage = true
+        return renderModern(resume: resume, config: compactCfg)
+    }
+
+    private static func renderExecutiveCV(resume: ResumeData, config: TemplateConfig) -> String {
+        let contacts = buildContactsHTML(resume: resume, showIcons: config.showIcons)
+        let targetRole = resume.targetRole ?? resume.title
+        let targetCompany = resume.targetCompany ?? "Target Organization"
+
+        let skillCards = resume.skills.sorted(by: { $0.key < $1.key }).map { cat, items in
+            let pills = items.map { "<span class=\"pill\">\(escapeHTML($0))</span>" }.joined(separator: " ")
+            return "<div class=\"card\"><strong>\(escapeHTML(formatSkillCategory(cat)))</strong><div>\(pills)</div></div>"
         }.joined()
 
-        let experienceHtml = resume.experience.map { exp in
-            let bullets = exp.highlights.prefix(3).map { "<li style=\"margin-bottom: 1.5px;\">\($0)</li>" }.joined()
+        let scopeCards = resume.experience.map { exp in
+            let scopeText = (exp.scope?.isEmpty == false) ? exp.scope! : exp.highlights.prefix(2).joined(separator: " ")
             return """
-            <div style=\"margin-bottom: 8px; page-break-inside: avoid;\">
-              <div style=\"display: flex; justify-content: space-between; font-weight: 700; font-size: 9.5pt;\">
-                <span>\(exp.role) — <span style=\"font-weight: 500; color: #475569;\">\(exp.company)</span></span>
-                <span style=\"font-size: 8.5pt; color: #64748b;\">\(exp.period)</span>
-              </div>
-              <ul style=\"margin: 2px 0 0 16px; padding: 0; font-size: 8.5pt;\">\(bullets)</ul>
+            <div class="scope-box">
+              <div><strong>\(escapeHTML(exp.role))</strong> &bull; <span style="color:#0284c7;">\(escapeHTML(exp.company))</span> (\(escapeHTML(exp.period)))</div>
+              <p style="margin:4px 0 0 0; font-size:9.3pt; color:#334155;">\(escapeHTML(scopeText))</p>
             </div>
             """
         }.joined()
 
-        let educationHtml = resume.education.map { edu in
-            """
-            <div style=\"font-size: 8.5pt;\">
-              <strong>\(edu.degree)</strong>, \(edu.institution) (\(edu.period))
-            </div>
-            """
+        let eduHtml = resume.education.map { edu in
+            "<div style=\"font-size:9.3pt; margin-bottom:3px;\"><strong>\(escapeHTML(edu.degree))</strong> — \(escapeHTML(edu.institution)) (\(escapeHTML(edu.period)))</div>"
         }.joined()
 
         return """
         <!DOCTYPE html>
         <html>
         <head>
-          <meta charset=\"utf-8\">
-          <title>\(resume.name) - Compact Resume</title>
+          <meta charset="utf-8">
+          <meta name="viewport" content="width=device-width, initial-scale=1.0">
+          <title>\(escapeHTML(resume.name)) - Executive CV</title>
           <style>
-            @page { size: A4; margin: 8mm 10mm 8mm 10mm; }
+            @page { size: a4 portrait; margin: 12mm 13mm; }
             body {
               font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
-              font-size: 8.5pt;
-              line-height: 1.25;
-              color: #1e293b;
-              margin: 0; padding: 14px 20px;
-              background: #fff;
+              font-size: 9.8pt; line-height: 1.45; color: #1e293b; margin: 0; padding: 24px 28px; background: #fff;
             }
-            .header { display: flex; justify-content: space-between; align-items: flex-end; border-bottom: 2px solid #0f172a; padding-bottom: 6px; margin-bottom: 8px; }
-            .name { font-size: 16pt; font-weight: 800; color: #0f172a; margin: 0; }
-            .title { font-size: 10pt; font-weight: 600; color: #2563eb; }
-            .contacts { font-size: 8pt; color: #64748b; text-align: right; }
-            .section { margin-bottom: 7px; }
-            .section-title {
-              font-size: 9pt; font-weight: 700; color: #0f172a;
-              text-transform: uppercase; border-bottom: 1px solid #cbd5e1; padding-bottom: 1px; margin-bottom: 4px;
-            }
-            .summary-text { text-align: justify; margin: 0; font-size: 8.5pt; }
+            .header { border-bottom: 2.5px solid #0f172a; padding-bottom: 10px; margin-bottom: 16px; }
+            .name { font-size: 20pt; font-weight: 800; color: #0f172a; margin: 0; }
+            .subtitle { font-size: 10.5pt; color: #0284c7; font-weight: 600; margin-top: 2px; }
+            .contacts { display: flex; flex-wrap: wrap; gap: 5px 12px; font-size: 8.8pt; color: #475569; margin-top: 6px; }
+            .contact-item a { color: #0284c7; text-decoration: none; }
+            .section { margin-bottom: 14px; }
+            .section-title { font-size: 10.5pt; font-weight: 700; text-transform: uppercase; color: #0f172a; border-bottom: 1.5px solid #cbd5e1; padding-bottom: 3px; margin-bottom: 8px; }
+            .letter-box { background: #f8fafc; border-left: 4px solid #0f172a; padding: 10px 14px; border-radius: 0 6px 6px 0; }
+            .scope-box { border-left: 3px solid #0284c7; padding: 6px 10px; margin-bottom: 8px; page-break-inside: avoid; }
+            .card { margin-bottom: 6px; }
+            .pill { display: inline-block; background: #f1f5f9; border: 1px solid #cbd5e1; border-radius: 4px; padding: 1.5px 6px; font-size: 8pt; margin: 2px 3px 0 0; }
           </style>
         </head>
         <body>
-          <div class=\"header\">
-            <div>
-              <h1 class=\"name\">\(resume.name.uppercased())</h1>
-              <div class=\"title\">\(resume.title)</div>
-            </div>
-            <div class=\"contacts\">
-              \(resume.email != nil ? "\(resume.email!)<br>" : "")
-              \(resume.linkedin != nil ? "\(resume.linkedin!)<br>" : "")
-              \(resume.location ?? "")
-            </div>
+          <div class="header">
+            <h1 class="name">\(escapeHTML(resume.name))</h1>
+            <div class="subtitle">\(escapeHTML(resume.title)) &bull; Curriculum Vitae for \(escapeHTML(targetRole)) (\(escapeHTML(targetCompany)))</div>
+            <div class="contacts">\(contacts)</div>
           </div>
 
-          <div class=\"section\">
-            <div class=\"section-title\">Profile Snapshot</div>
-            <p class=\"summary-text\">\(resume.summary)</p>
+          <div class="section">
+            <div class="section-title">Why \(escapeHTML(targetCompany))?</div>
+            <div class="letter-box">\(escapeHTML(resume.whyCompany ?? resume.summary))</div>
           </div>
 
-          <div class=\"section\">
-            <div class=\"section-title\">Key Technical Competencies</div>
-            \(skillsHtml)
+          <div class="section">
+            <div class="section-title">Executive Value Proposition — Alignment for \(escapeHTML(targetRole))</div>
+            <div class="letter-box">\(escapeHTML(resume.whyFit ?? resume.summary))</div>
           </div>
 
-          <div class=\"section\">
-            <div class=\"section-title\">Experience</div>
-            \(experienceHtml)
+          <div class="section">
+            <div class="section-title">Role Scope & Architectural Impact</div>
+            \(scopeCards)
           </div>
 
-          <div class=\"section\">
-            <div class=\"section-title\">Education</div>
-            \(educationHtml)
+          <div class="section">
+            <div class="section-title">Verified Competencies</div>
+            \(skillCards)
+          </div>
+
+          <div class="section">
+            <div class="section-title">Education</div>
+            \(eduHtml)
           </div>
         </body>
         </html>
         """
-    }
-
-    private static func renderExecutiveCV(resume: ResumeData, config: TemplateConfig) -> String {
-        var baseHtml = renderModern(resume: resume, config: config)
-        if !resume.projects.isEmpty {
-            let projectsHtml = resume.projects.map { p in
-                """
-                <div style=\"margin-bottom: 8px; page-break-inside: avoid;\">
-                  <strong>\(p.name)</strong> (\(p.period ?? "Architecture Initiative"))<br>
-                  <span style=\"color: #475569;\">\(p.description)</span><br>
-                  <span style=\"font-size: 8.5pt; color: #0284c7;\">Stack: \(p.technologies.joined(separator: ", "))</span>
-                </div>
-                """
-            }.joined()
-
-            let projectSection = """
-            <div class=\"section\" style=\"page-break-before: auto;\">
-              <div class=\"section-title\">Key Architecture Projects & Technical Leadership</div>
-              \(projectsHtml)
-            </div>
-            """
-            baseHtml = baseHtml.replacingOccurrences(of: "</body>", with: "\(projectSection)</body>")
-        }
-        return baseHtml
     }
 
     private static func currentDateString() -> String {

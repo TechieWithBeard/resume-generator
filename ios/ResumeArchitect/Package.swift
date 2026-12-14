@@ -17,9 +17,6 @@ let package = Package(
             targets: ["ResumeArchitectRunner"]
         )
     ],
-    dependencies: [
-        .package(url: "https://github.com/ml-explore/mlx-swift", from: "0.21.0"),
-    ],
     targets: [
         .binaryTarget(
             name: "llama",
@@ -28,9 +25,7 @@ let package = Package(
         .target(
             name: "ResumeArchitectCore",
             dependencies: [
-                "llama",
-                .product(name: "MLX", package: "mlx-swift"),
-                .product(name: "MLXNN", package: "mlx-swift"),
+                .target(name: "llama", condition: .when(platforms: [.iOS, .macOS]))
             ],
             resources: [
                 .process("Resources")
@@ -38,6 +33,10 @@ let package = Package(
         ),
         .executableTarget(
             name: "ResumeArchitectRunner",
+            dependencies: ["ResumeArchitectCore"]
+        ),
+        .testTarget(
+            name: "ResumeArchitectCoreTests",
             dependencies: ["ResumeArchitectCore"]
         )
     ]

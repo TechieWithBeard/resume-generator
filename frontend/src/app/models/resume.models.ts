@@ -79,6 +79,7 @@ export interface JobInput {
   linkedin_url?: string;
   target_title?: string;
   document_type?: 'resume' | 'cv';
+  strict_one_page?: boolean;
   human_guidance?: HumanGuidance;
 }
 
@@ -149,6 +150,7 @@ export interface TemplateConfig {
   show_projects: boolean;
   show_certifications: boolean;
   show_education: boolean;
+  strict_one_page?: boolean;
   custom_css?: string;
 }
 

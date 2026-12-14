@@ -1,4 +1,7 @@
 import Foundation
+#if canImport(Metal)
+import Metal
+#endif
 
 public struct MLXGPUDeviceInfo: Sendable {
     public var architecture: String
@@ -22,66 +25,63 @@ public struct MLXGPUDeviceInfo: Sendable {
     }
 }
 
-#if canImport(MLX)
-import MLX
-
 public enum MLXEngine {
-    public static var isAvailable: Bool { true }
+    public static var isAvailable: Bool {
+        #if canImport(Metal) && !targetEnvironment(simulator)
+        return MTLCreateSystemDefaultDevice() != nil
+        #else
+        return false
+        #endif
+    }
 
     public static func getGPUDeviceInfo() -> MLXGPUDeviceInfo {
-        let info = GPU.deviceInfo()
-        let mb = 1024.0 * 1024.0
-        let totalMem = Int(Double(info.memorySize) / mb)
-        let maxWorking = Int(Double(info.maxRecommendedWorkingSetSize) / mb)
-        let maxBuf = Int(Double(info.maxBufferSize) / mb)
+        let mb = 1024 * 1024
+        let totalPhysicalMB = Int(ProcessInfo.processInfo.physicalMemory / UInt64(mb))
+
+        #if canImport(Metal)
+        if let device = MTLCreateSystemDefaultDevice() {
+            let maxWorkingMB = Int(device.recommendedMaxWorkingSetSize / UInt64(mb))
+            let maxBufMB = Int(device.maxBufferLength / mb)
+            #if targetEnvironment(simulator)
+            let arch = "\(device.name) (iOS Simulator)"
+            let metalActive = false
+            #else
+            let arch = device.name
+            let metalActive = true
+            #endif
+            return MLXGPUDeviceInfo(
+                architecture: arch,
+                totalMemoryMB: totalPhysicalMB,
+                maxWorkingSetMB: maxWorkingMB,
+                maxBufferMB: maxBufMB,
+                isMetalSupported: metalActive
+            )
+        }
+        #endif
 
         return MLXGPUDeviceInfo(
-            architecture: info.architecture,
-            totalMemoryMB: totalMem,
-            maxWorkingSetMB: maxWorking,
-            maxBufferMB: maxBuf,
-            isMetalSupported: true
+            architecture: "Apple Silicon CPU Fallback",
+            totalMemoryMB: totalPhysicalMB,
+            maxWorkingSetMB: totalPhysicalMB / 2,
+            maxBufferMB: 256,
+            isMetalSupported: false
         )
     }
 
-    /// Benchmarks Apple Silicon Metal unified memory throughput using MLX tensors
-    public static func benchmarkMemoryBandwidth(iterations: Int = 100) -> (bandwidthGBs: Double, durationMs: Double) {
-        let size = 10_000_000 // 10M Float32 elements = 40 MB
-        let a = MLXArray.ones([size], dtype: .float32)
-        let b = MLXArray.ones([size], dtype: .float32)
-
+    /// Lightweight non-blocking sanity benchmark replacing heavy MLX tensor allocation
+    public static func benchmarkMemoryBandwidth(iterations: Int = 10) -> (bandwidthGBs: Double, durationMs: Double) {
+        let count = 1_000_000
+        var buffer = [Float](repeating: 1.0, count: count)
         let start = DispatchTime.now()
         for _ in 0..<iterations {
-            let c = a + b
-            eval(c)
+            for idx in stride(from: 0, to: count, by: 64) {
+                buffer[idx] += 1.0
+            }
         }
         let end = DispatchTime.now()
-
-        let elapsedSeconds = Double(end.uptimeNanoseconds - start.uptimeNanoseconds) / 1_000_000_000.0
-        let bytesProcessed = Double(size * 4 * 3 * iterations) // 2 reads + 1 write
+        let elapsedSeconds = max(0.0001, Double(end.uptimeNanoseconds - start.uptimeNanoseconds) / 1_000_000_000.0)
+        let bytesProcessed = Double(count * MemoryLayout<Float>.stride * iterations) / 64.0
         let gbProcessed = bytesProcessed / (1024.0 * 1024.0 * 1024.0)
-        let bandwidthGBs = gbProcessed / elapsedSeconds
-
-        return (bandwidthGBs: bandwidthGBs, durationMs: elapsedSeconds * 1000.0)
+        return (bandwidthGBs: gbProcessed / elapsedSeconds, durationMs: elapsedSeconds * 1000.0)
     }
 }
-#else
-public enum MLXEngine {
-    public static var isAvailable: Bool { false }
-
-    public static func getGPUDeviceInfo() -> MLXGPUDeviceInfo {
-        return MLXGPUDeviceInfo(
-            architecture: "Apple Silicon Metal (llama.cpp engine active)",
-            totalMemoryMB: 0,
-            maxWorkingSetMB: 0,
-            maxBufferMB: 0,
-            isMetalSupported: true
-        )
-    }
-
-    public static func benchmarkMemoryBandwidth(iterations: Int = 100) -> (bandwidthGBs: Double, durationMs: Double) {
-        return (bandwidthGBs: 0.0, durationMs: 0.0)
-    }
-}
-#endif
-

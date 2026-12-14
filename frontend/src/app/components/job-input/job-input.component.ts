@@ -37,6 +37,7 @@ export class JobInputComponent {
   linkedinUrl = '';
   jobDescription = '';
   targetTitle = '';
+  readonly strictOnePage = signal<boolean>(true);
 
   readonly isStreaming = this.resumeService.isStreaming;
   readonly documentMode = this.resumeService.documentMode;
@@ -44,6 +45,10 @@ export class JobInputComponent {
 
   setDocumentMode(mode: 'resume' | 'cv'): void {
     this.resumeService.setDocumentMode(mode);
+  }
+
+  toggleStrictOnePage(): void {
+    this.strictOnePage.update((v) => !v);
   }
 
   hasBaseResume(): boolean {
@@ -96,6 +101,7 @@ export class JobInputComponent {
       linkedin_url: this.linkedinUrl,
       target_title: this.targetTitle || undefined,
       document_type: this.documentMode(),
+      strict_one_page: this.documentMode() === 'resume' ? this.strictOnePage() : false,
     };
 
     // Run Preflight Check to detect role mismatch
@@ -127,6 +133,7 @@ export class JobInputComponent {
       linkedin_url: this.linkedinUrl,
       target_title: this.targetTitle || undefined,
       document_type: this.documentMode(),
+      strict_one_page: this.documentMode() === 'resume' ? this.strictOnePage() : false,
       human_guidance: guidance,
     });
   }

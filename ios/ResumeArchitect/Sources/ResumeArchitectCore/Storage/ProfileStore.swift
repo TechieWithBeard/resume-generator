@@ -94,6 +94,13 @@ public final class ProfileStore: ObservableObject {
             self.currentProfile = bundled
             return
         }
+        #else
+        if let bundleURL = Bundle.main.url(forResource: "default_base_resume", withExtension: "json"),
+           let data = try? Data(contentsOf: bundleURL),
+           let bundled = try? JSONDecoder().decode(ResumeData.self, from: data) {
+            self.currentProfile = bundled
+            return
+        }
         #endif
         self.currentProfile = Self.loadInitialProfile()
     }

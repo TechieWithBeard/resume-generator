@@ -55,8 +55,16 @@ class TemplateEngine:
         if not config:
             return ""
         
+        strict_one_page = bool(getattr(config, "strict_one_page", False))
         density = config.density or "normal"
-        if density == "compact":
+        if strict_one_page:
+            padding = "24px 32px"
+            section_margin = "9px"
+            item_margin = "7px"
+            bullet_margin = "2.5px"
+            default_lh = "1.34"
+            default_fs = "11px"
+        elif density == "compact":
             padding = "28px 36px"
             section_margin = "8px"
             item_margin = "5px"
@@ -78,16 +86,20 @@ class TemplateEngine:
             default_lh = "1.36"
             default_fs = "11.5px"
 
-        # Explicit user selection overrides density preset
-        if config.line_height and config.line_height not in ("1.36", ""):
-            line_height = config.line_height
-        else:
+        # Explicit user selection overrides density preset (except strict_one_page enforces 1-page ceiling)
+        if strict_one_page:
             line_height = default_lh
-
-        if config.font_size and config.font_size not in ("11.5px", ""):
-            font_size = config.font_size
-        else:
             font_size = default_fs
+        else:
+            if config.line_height and config.line_height not in ("1.36", ""):
+                line_height = config.line_height
+            else:
+                line_height = default_lh
+
+            if config.font_size and config.font_size not in ("11.5px", ""):
+                font_size = config.font_size
+            else:
+                font_size = default_fs
 
         header_layout = config.header_layout or "left"
         if header_layout == "center":
@@ -226,6 +238,99 @@ class TemplateEngine:
             }
             """
 
+        one_page_css = ""
+        if strict_one_page:
+            one_page_css = """
+            @page {
+                size: letter portrait;
+                margin: 8mm 10mm;
+            }
+            @media print {
+                .paper, .resume-paper {
+                    padding: 0 !important;
+                    box-shadow: none !important;
+                    border: none !important;
+                    max-width: 100% !important;
+                }
+            }
+            .ats-banner {
+                display: none !important;
+            }
+            .header {
+                margin-bottom: 10px !important;
+            }
+            .name, h1 {
+                font-size: 20pt !important;
+                margin-bottom: 2px !important;
+            }
+            .title-tagline {
+                font-size: 10.5pt !important;
+                margin-bottom: 5px !important;
+            }
+            .contacts {
+                margin-top: 4px !important;
+                margin-bottom: 10px !important;
+                padding-bottom: 8px !important;
+                gap: 6px 12px !important;
+            }
+            .section {
+                margin-bottom: 9px !important;
+            }
+            .sec-heading, .section-title {
+                margin: 11px 0 5px 0 !important;
+                padding-bottom: 2px !important;
+                font-size: 10pt !important;
+            }
+            .dotted-sep {
+                margin: 9px 0 !important;
+            }
+            .experience-entry {
+                margin-bottom: 8px !important;
+                padding-bottom: 7px !important;
+            }
+            .exp-meta {
+                margin: 2px 0 3.5px 0 !important;
+            }
+            .exp-highlights {
+                line-height: 1.33 !important;
+                margin: 2px 0 0 0 !important;
+            }
+            .exp-highlights li, .project-highlights li, .entry-bullets li {
+                margin-bottom: 2.5px !important;
+            }
+            .education-entry {
+                margin-bottom: 3px !important;
+            }
+            .skill-pill {
+                padding: 2.5px 7px !important;
+                font-size: 8pt !important;
+            }
+            .skills-pill-grid {
+                gap: 4.5px !important;
+            }
+            .resume-columns {
+                column-gap: 20px !important;
+            }
+            /* Two-column layouts have vertical room for slightly fuller typography */
+            .resume-paper:has(.resume-columns) p,
+            .resume-paper:has(.resume-columns) li,
+            .resume-paper:has(.resume-columns) .summary-text,
+            .resume-paper:has(.resume-columns) .exp-highlights,
+            .resume-paper:has(.resume-columns) .contacts,
+            .resume-paper:has(.resume-columns) .side-entry-sub,
+            .resume-paper:has(.resume-columns) .side-entry-meta {
+                font-size: 11.6px !important;
+                line-height: 1.40 !important;
+            }
+            .resume-paper:has(.resume-columns) .experience-entry {
+                margin-bottom: 10px !important;
+                padding-bottom: 9px !important;
+            }
+            .resume-paper:has(.resume-columns) .exp-highlights li {
+                margin-bottom: 3px !important;
+            }
+            """
+
         return f"""
         /* User Configured Dynamic Overrides */
         :root {{
@@ -248,7 +353,7 @@ class TemplateEngine:
             line-height: var(--line-height) !important;
             font-size: var(--font-size) !important;
         }}
-        p, li, .summary-text, .exp-highlights, .project-highlights, .contacts, .side-entry-sub, .side-entry-meta, .letter-text, .entry-bullets li {{
+        p, li, .summary-text, .exp-highlights, .project-highlights, .contacts, .side-entry-sub, .side-entry-meta, .letter-text, .entry-bullets li, .skills-block, .education-entry {{
             font-size: var(--font-size) !important;
             line-height: var(--line-height) !important;
         }}
@@ -326,6 +431,7 @@ class TemplateEngine:
             margin-bottom: {bullet_margin} !important;
         }}
         {header_css}
+        {one_page_css}
         {config.custom_css or ""}
         """
 
@@ -356,10 +462,14 @@ class TemplateEngine:
         # Normalization for LinkedIn
         if platform_lower == "linkedin" or "linkedin.com" in raw_lower or raw_lower.startswith("linkedin/"):
             clean = raw
-            clean = re.sub(r"^https?://(www\.)?linkedin\.com/in/", "", clean, flags=re.IGNORECASE)
-            clean = re.sub(r"^https?://(www\.)?linkedin\.com/", "", clean, flags=re.IGNORECASE)
-            clean = re.sub(r"^linkedin/in/", "", clean, flags=re.IGNORECASE)
-            clean = re.sub(r"^linkedin/", "", clean, flags=re.IGNORECASE)
+            while re.match(r"^(?:https?://)?(?:www\.)?linkedin\.com/", clean, flags=re.IGNORECASE):
+                clean = re.sub(
+                    r"^(?:https?://)?(?:www\.)?linkedin\.com/(?:in/)?",
+                    "",
+                    clean,
+                    flags=re.IGNORECASE,
+                )
+            clean = re.sub(r"^linkedin/(?:in/)?", "", clean, flags=re.IGNORECASE)
             clean = clean.strip("/")
             href = f"https://www.linkedin.com/in/{clean}" if clean else "https://www.linkedin.com"
             label = f"linkedin.com/in/{clean}" if clean else "LinkedIn"
@@ -368,7 +478,13 @@ class TemplateEngine:
         # Normalization for GitHub
         if platform_lower == "github" or "github.com" in raw_lower or raw_lower.startswith("github/"):
             clean = raw
-            clean = re.sub(r"^https?://(www\.)?github\.com/", "", clean, flags=re.IGNORECASE)
+            while re.match(r"^(?:https?://)?(?:www\.)?github\.com/", clean, flags=re.IGNORECASE):
+                clean = re.sub(
+                    r"^(?:https?://)?(?:www\.)?github\.com/",
+                    "",
+                    clean,
+                    flags=re.IGNORECASE,
+                )
             clean = re.sub(r"^github/", "", clean, flags=re.IGNORECASE)
             clean = clean.strip("/")
             href = f"https://github.com/{clean}" if clean else "https://github.com"
@@ -388,6 +504,40 @@ class TemplateEngine:
         if not label:
             label = "Portfolio"
         return (href, label)
+
+    def _build_contacts_html(self, resume: ResumeData, config: Optional[TemplateConfig]) -> str:
+        """Builds ATS-friendly contact items with icons kept outside anchor tags."""
+        use_icons = config.show_icons if config is not None else True
+        icon_email = '<span class="contact-icon">✉ </span>' if use_icons else ""
+        icon_phone = '<span class="contact-icon">📞 </span>' if use_icons else ""
+        icon_loc = '<span class="contact-icon">📍 </span>' if use_icons else ""
+        icon_linkedin = '<span class="contact-icon">🔗 </span>' if use_icons else ""
+        icon_github = '<span class="contact-icon">💻 </span>' if use_icons else ""
+        icon_portfolio = '<span class="contact-icon">🌐 </span>' if use_icons else ""
+
+        contacts = []
+        if resume.phone:
+            contacts.append(f'<span class="contact-item">{icon_phone}{resume.phone}</span>')
+        if resume.email:
+            contacts.append(f'<span class="contact-item">{icon_email}{resume.email}</span>')
+        if resume.linkedin:
+            l_href, l_label = self._format_url(resume.linkedin, "linkedin")
+            contacts.append(
+                f'<span class="contact-item">{icon_linkedin}<a href="{l_href}" target="_blank" rel="noopener noreferrer">{l_label}</a></span>'
+            )
+        if resume.github:
+            g_href, g_label = self._format_url(resume.github, "github")
+            contacts.append(
+                f'<span class="contact-item">{icon_github}<a href="{g_href}" target="_blank" rel="noopener noreferrer">{g_label}</a></span>'
+            )
+        if getattr(resume, "portfolio", None):
+            p_href, p_label = self._format_url(resume.portfolio, "portfolio")
+            contacts.append(
+                f'<span class="contact-item">{icon_portfolio}<a href="{p_href}" target="_blank" rel="noopener noreferrer">{p_label}</a></span>'
+            )
+        if resume.location:
+            contacts.append(f'<span class="contact-item">{icon_loc}{resume.location}</span>')
+        return "".join(contacts)
 
     def highlight_target_terms(self, text: str, target_terms: Set[str]) -> str:
         """Highlights matching target keywords cleanly without strikethroughs."""
@@ -547,32 +697,7 @@ class TemplateEngine:
             else resume.summary
         )
 
-        use_icons = config.show_icons if config is not None else True
-        icon_email = "✉ " if use_icons else ""
-        icon_phone = "📞 " if use_icons else ""
-        icon_loc = "📍 " if use_icons else ""
-        icon_linkedin = "🔗 " if use_icons else ""
-        icon_github = "💻 " if use_icons else ""
-        icon_portfolio = "🌐 " if use_icons else ""
-
-        # Contact items
-        contacts = []
-        if resume.phone:
-            contacts.append(f'<span class="contact-item"><span class="contact-icon">{icon_phone}</span>{resume.phone}</span>')
-        if resume.email:
-            contacts.append(f'<span class="contact-item"><span class="contact-icon">{icon_email}</span>{resume.email}</span>')
-        if resume.linkedin:
-            l_href, l_label = self._format_url(resume.linkedin, "linkedin")
-            contacts.append(f'<a href="{l_href}" target="_blank" rel="noopener noreferrer" class="contact-item"><span class="contact-icon">{icon_linkedin}</span>{l_label}</a>')
-        if resume.github:
-            g_href, g_label = self._format_url(resume.github, "github")
-            contacts.append(f'<a href="{g_href}" target="_blank" rel="noopener noreferrer" class="contact-item"><span class="contact-icon">{icon_github}</span>{g_label}</a>')
-        if getattr(resume, "portfolio", None):
-            p_href, p_label = self._format_url(resume.portfolio, "portfolio")
-            contacts.append(f'<a href="{p_href}" target="_blank" rel="noopener noreferrer" class="contact-item"><span class="contact-icon">{icon_portfolio}</span>{p_label}</a>')
-        if resume.location:
-            contacts.append(f'<span class="contact-item"><span class="contact-icon">{icon_loc}</span>{resume.location}</span>')
-        contact_html = "".join(contacts)
+        contact_html = self._build_contacts_html(resume, config)
 
         # Experience items (Left Column)
         exp_html = ""
@@ -1255,31 +1380,7 @@ class TemplateEngine:
             """
 
         # High contrast, ATS compliant contacts
-        use_icons = config.show_icons if config is not None else True
-        icon_email = "✉ " if use_icons else ""
-        icon_phone = "📞 " if use_icons else ""
-        icon_loc = "📍 " if use_icons else ""
-        icon_linkedin = "🔗 " if use_icons else ""
-        icon_github = "💻 " if use_icons else ""
-        icon_portfolio = "🌐 " if use_icons else ""
-
-        contacts = []
-        if resume.phone:
-            contacts.append(f'<span class="contact-item"><span class="contact-icon">{icon_phone}</span>{resume.phone}</span>')
-        if resume.email:
-            contacts.append(f'<span class="contact-item"><span class="contact-icon">{icon_email}</span>{resume.email}</span>')
-        if resume.linkedin:
-            l_href, l_label = self._format_url(resume.linkedin, "linkedin")
-            contacts.append(f'<a href="{l_href}" target="_blank" rel="noopener noreferrer" class="contact-item"><span class="contact-icon">{icon_linkedin}</span>{l_label}</a>')
-        if resume.github:
-            g_href, g_label = self._format_url(resume.github, "github")
-            contacts.append(f'<a href="{g_href}" target="_blank" rel="noopener noreferrer" class="contact-item"><span class="contact-icon">{icon_github}</span>{g_label}</a>')
-        if getattr(resume, "portfolio", None):
-            p_href, p_label = self._format_url(resume.portfolio, "portfolio")
-            contacts.append(f'<a href="{p_href}" target="_blank" rel="noopener noreferrer" class="contact-item"><span class="contact-icon">{icon_portfolio}</span>{p_label}</a>')
-        if resume.location:
-            contacts.append(f'<span class="contact-item"><span class="contact-icon">{icon_loc}</span>{resume.location}</span>')
-        contact_html = "".join(contacts)
+        contact_html = self._build_contacts_html(resume, config)
 
         exp_html = ""
         for exp in resume.experience:
@@ -1317,7 +1418,7 @@ class TemplateEngine:
 
         skills_lines = []
         for cat, items in (source_skills or {}).items():
-            cat_label = cat.replace("_", " ").title()
+            cat_label = re.sub(r"([a-z0-9])([A-Z])", r"\1 \2", cat).replace("_", " ").title()
             pills = []
             for item in items:
                 if highlight_diff and (item.lower() in target_terms or any(t in item.lower() for t in target_terms if len(t) > 3)):
@@ -1400,7 +1501,10 @@ class TemplateEngine:
   .paper, .resume-paper {{ max-width: 840px; margin: 0 auto; background: #fff; padding: 36px 44px; box-shadow: 0 4px 24px -2px rgba(15, 23, 42, 0.12); border-radius: 6px; border: 1px solid #e2e8f0; }}
   h1, .name {{ font-size: 24pt; margin-bottom: 2px; letter-spacing: 0.5px; }}
   .title, .title-tagline {{ font-size: 11pt; font-style: italic; margin-bottom: 4px; }}
-  .contacts {{ font-size: 9.5pt; border-bottom: 2px solid var(--primary-color); padding-bottom: 12px; margin-bottom: 18px; }}
+  .contacts {{ font-size: 9.5pt; border-bottom: 2px solid var(--primary-color); padding-bottom: 12px; margin-bottom: 18px; display: flex; flex-wrap: wrap; gap: 6px 14px; }}
+  .contact-item {{ display: inline-flex; align-items: center; gap: 4px; }}
+  .contact-item a {{ text-decoration: none; }}
+  .contact-item a:hover {{ text-decoration: underline; }}
   .sec-heading, .section-title {{ font-size: 11pt; font-weight: bold; text-transform: uppercase; border-bottom: 1.5px solid var(--primary-color); padding-bottom: 3px; margin: 18px 0 10px 0; letter-spacing: 0.8px; }}
   .experience-entry:last-child, .project-card:last-child {{ border-bottom: none !important; padding-bottom: 0 !important; }}
   @media print {{ body {{ background: #fff; padding: 0; }} .paper, .resume-paper {{ box-shadow: none; padding: 0; }} .experience-entry, .project-card {{ border-bottom-color: #ccc !important; }} }}
@@ -1491,7 +1595,7 @@ class TemplateEngine:
 
   <div class="section">
     <div class="sec-heading">Core Competencies</div>
-    <div style="font-size: 10pt;">{skills_html}</div>
+    <div class="skills-block" style="font-size: 10pt;">{skills_html}</div>
   </div>
 
   <div class="section">
@@ -1550,17 +1654,17 @@ class TemplateEngine:
             icon = "📍 " if use_icons else ""
             contacts.append(f'<span class="contact-item">{icon}{resume.location}</span>')
         if resume.linkedin:
-            icon = "🔗 " if use_icons else ""
+            icon = '<span class="contact-icon">🔗 </span>' if use_icons else ""
             l_href, _ = self._format_url(resume.linkedin, "linkedin")
-            contacts.append(f'<a href="{l_href}" target="_blank" rel="noopener noreferrer" class="contact-item">{icon}LinkedIn</a>')
+            contacts.append(f'<span class="contact-item">{icon}<a href="{l_href}" target="_blank" rel="noopener noreferrer">LinkedIn</a></span>')
         if resume.github:
-            icon = "💻 " if use_icons else ""
+            icon = '<span class="contact-icon">💻 </span>' if use_icons else ""
             g_href, _ = self._format_url(resume.github, "github")
-            contacts.append(f'<a href="{g_href}" target="_blank" rel="noopener noreferrer" class="contact-item">{icon}GitHub</a>')
+            contacts.append(f'<span class="contact-item">{icon}<a href="{g_href}" target="_blank" rel="noopener noreferrer">GitHub</a></span>')
         if getattr(resume, "portfolio", None):
-            icon = "🌐 " if use_icons else ""
+            icon = '<span class="contact-icon">🌐 </span>' if use_icons else ""
             p_href, _ = self._format_url(resume.portfolio, "portfolio")
-            contacts.append(f'<a href="{p_href}" target="_blank" rel="noopener noreferrer" class="contact-item">{icon}Portfolio</a>')
+            contacts.append(f'<span class="contact-item">{icon}<a href="{p_href}" target="_blank" rel="noopener noreferrer">Portfolio</a></span>')
         contact_html = " &bull; ".join(contacts)
 
         target_role = format_job_title(getattr(resume, "target_role", None) or resume.title or "Target Role")
@@ -1797,7 +1901,7 @@ class TemplateEngine:
             source_skills = base_resume.skills
 
         for cat_name, skill_list in (source_skills or {}).items():
-            formatted_cat = cat_name.replace("_", " ").title()
+            formatted_cat = re.sub(r"([a-z0-9])([A-Z])", r"\1 \2", cat_name).replace("_", " ").title()
             pills = []
             for s in skill_list:
                 is_matched = highlight_diff and (s.lower() in target_terms or any(t in s.lower() for t in target_terms if len(t) > 3))

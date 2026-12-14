@@ -18,9 +18,9 @@ public enum JobKeywordExtractor {
     private static let commonTech: [String] = [
         "Angular", "TypeScript", "JavaScript", "Signals", "RxJS", "Nx", "Monorepos",
         "Design Systems", "Architecture", "Microfrontends", "React", "ReactJs", "Next.js", "Vue",
-        "Python", "FastAPI", "Node.js", "REST APIs", "GraphQL", "LangChain", "LangGraph",
-        "RAG", "Streaming", "State Management", "NgRx", "Redux", "Cypress", "Playwright", "Karma", "Jest",
-        "Docker", "Docker Compose", "Linux", "Kubernetes", "CI/CD", "Azure", "AWS", "GCP", "Webpack", "Vite",
+        "Python", "FastAPI", "Node.js", "Fastify", "Prisma", "tRPC", "REST APIs", "GraphQL", "LangChain", "LangGraph",
+        "RAG", "Embeddings", "Streaming", "State Management", "NgRx", "Redux", "Cypress", "Playwright", "Vitest", "Karma", "Jest",
+        "Docker", "Docker Compose", "Linux", "Kubernetes", "CI/CD", "Azure", "AWS", "GCP", "Google Cloud", "Webpack", "Vite", "Turborepo",
         "Accessibility", "WCAG", "Performance", "Web Vitals", "Optimization", "SaaS",
         "Tailwind", "SCSS", "HTML5", "CSS3", "Git",
         // Core Web & API Standards
@@ -41,7 +41,7 @@ public enum JobKeywordExtractor {
         // Mobile
         "Swift", "iOS", "Kotlin", "Android", "React Native", "Flutter",
         // Backend & Distributed Systems
-        "Golang", "Go", "Rust", "Java", "Spring Boot", "Kafka", "PostgreSQL", "Redis",
+        "Golang", "Go", "Rust", "Java", "Spring Boot", "Kafka", "PostgreSQL", "Postgres", "Elasticsearch", "Redis", "ClickHouse",
         // Data Visualization & Charting Frameworks
         "eCharts", "Highcharts", "D3", "Chart.js", "Data Visualization", "Data Visualizations", "Visualization", "Visualizations", "Dashboards", "Interactive Charts", "Charts",
         // Modern CSS Layout, Styling & Responsiveness
@@ -167,8 +167,8 @@ public enum JobKeywordExtractor {
                 if let match = dutchAboutRegex.firstMatch(in: jobText, range: range), match.numberOfRanges > 1 {
                     if let r = Range(match.range(at: 1), in: jobText) {
                         let cand = String(jobText[r]).trimmingCharacters(in: .whitespacesAndNewlines)
-                        let forbidden = ["het werk", "de functie", "ons", "jouw rol", "de rol", "de organisatie", "onze organisatie", "the job", "the role", "our team"]
-                        if !forbidden.contains(cand.lowercased()) && cand.count > 1 && cand.count <= 50 && cand.split(separator: " ").count <= 6 {
+                        let forbidden = ["het werk", "de functie", "ons", "jouw rol", "de rol", "de organisatie", "onze organisatie", "the job", "the role", "the team", "our team", "us"]
+                        if !forbidden.contains(cand.lowercased()) && !cand.lowercased().hasPrefix("us ") && cand.count > 1 && cand.count <= 50 && cand.split(separator: " ").count <= 6 {
                             company = cand
                         }
                     }
@@ -233,6 +233,21 @@ public enum JobKeywordExtractor {
             }
         }
 
+        // Priority 0d: "<Company> is building / developing / hiring / looking for" (handles concatenated web copy like "stackPromptwatch is building")
+        if company == nil {
+            if let buildingRegex = try? NSRegularExpression(pattern: "(?:^|\\s|\\b[a-z]{2,20})([A-Z][A-Za-z0-9&\\.\\-]{2,35})\\s+is\\s+(?:building|developing|creating|revolutionizing|hiring|looking\\s+for)\\b") {
+                let range = NSRange(jobText.startIndex..., in: jobText)
+                if let match = buildingRegex.firstMatch(in: jobText, range: range), match.numberOfRanges > 1,
+                   let r = Range(match.range(at: 1), in: jobText) {
+                    let cand = String(jobText[r]).trimmingCharacters(in: .whitespacesAndNewlines)
+                    let forbidden = ["the", "this", "who", "our", "we", "they", "it", "company", "team"]
+                    if !forbidden.contains(cand.lowercased()) && cand.count >= 2 && cand.count <= 40 {
+                        company = cand
+                    }
+                }
+            }
+        }
+
         // Priority 1: "About <Company>", "Careers at <Company>"
         if company == nil {
             if let aboutRegex = try? NSRegularExpression(pattern: "\\b(?:About|Life at|Careers at|Welcome to)\\s+([A-Z][A-Za-z0-9\\.\\s&]+?)(?:\\s*(?:\\n|—|–|-|\\||,|\\.|\\:|$))") {
@@ -240,7 +255,7 @@ public enum JobKeywordExtractor {
                 if let match = aboutRegex.firstMatch(in: jobText, range: range), match.numberOfRanges > 1 {
                     if let r = Range(match.range(at: 1), in: jobText) {
                         let cand = String(jobText[r]).trimmingCharacters(in: .whitespacesAndNewlines)
-                        let forbidden = ["the job", "the role", "the company", "our team", "us", "you", "this position", "the position", "our client"]
+                        let forbidden = ["the job", "the role", "the company", "our team", "us", "you", "this position", "the position", "our client", "leidseplein", "holland", "netherlands", "amsterdam"]
                         if !forbidden.contains(cand.lowercased()) && cand.count > 1 && cand.count <= 40 && cand.split(separator: " ").count <= 4 {
                             company = cand
                         }
@@ -249,14 +264,15 @@ public enum JobKeywordExtractor {
             }
         }
 
-        // Priority 2: "At <Company>, we / you / our" or "Join <Company>"
+        // Priority 2: "At <Company>, we / you / our / the" or "Join <Company>"
         if company == nil {
-            if let introRegex = try? NSRegularExpression(pattern: "(?:^|[\\n\\.\\?!]\\s*)(?:At|Join)\\s+([A-Z][A-Za-z0-9\\.\\s&]+?)(?:,\\s*|\\s+(?:we|you|our|is|are|develop|build|create|help|empower|deliver|the\\b)\\b)") {
+            if let introRegex = try? NSRegularExpression(pattern: "(?:^|[\\n\\.\\?!:]\\s*)(?:At|Join)\\s+([A-Z][A-Za-z0-9\\.\\s&\\-]+?)(?:,\\s*|\\s+(?:we|you|our|the|is|are|develop|build|create|help|empower|deliver)\\b)") {
                 let range = NSRange(jobText.startIndex..., in: jobText)
                 if let match = introRegex.firstMatch(in: jobText, range: range), match.numberOfRanges > 1 {
                     if let r = Range(match.range(at: 1), in: jobText) {
                         let cand = String(jobText[r]).trimmingCharacters(in: .whitespacesAndNewlines)
-                        if cand.count > 1 && cand.count <= 40 && cand.split(separator: " ").count <= 4 {
+                        let forbiddenLocations = ["leidseplein", "amsterdam", "bengaluru", "bangalore", "india", "netherlands", "cupertino", "an early-stage"]
+                        if !forbiddenLocations.contains(cand.lowercased()) && cand.count > 1 && cand.count <= 40 && cand.split(separator: " ").count <= 4 {
                             company = cand
                         }
                     }
@@ -305,7 +321,7 @@ public enum JobKeywordExtractor {
         // 4. Target Role Extraction
         var role = targetTitle
 
-        // Priority 1: Dutch "Als <Role> bij" pattern
+        // Priority 1: Dutch "Als <Role> bij" or English "As our/a <Role>" pattern
         if role == nil || role?.isEmpty == true {
             if let alsRoleRegex = try? NSRegularExpression(pattern: "(?i)\\bals\\s+((?:Senior|Medior|Junior|Lead)?\\s*(?:Frontend|Front-end|Backend|Back-end|Full\\s*Stack|Software|UI/UX|UI|Web)?\\s*(?:Developer|Engineer|Architect|Ontwikkelaar)\\s*(?:Angular|React|Vue)?)\\s+bij\\s+") {
                 let range = NSRange(jobText.startIndex..., in: jobText)
@@ -313,6 +329,16 @@ public enum JobKeywordExtractor {
                     if let r = Range(match.range(at: 1), in: jobText) {
                         role = String(jobText[r]).trimmingCharacters(in: .whitespacesAndNewlines)
                     }
+                }
+            }
+        }
+
+        if role == nil || role?.isEmpty == true {
+            if let asRoleRegex = try? NSRegularExpression(pattern: "(?i)\\bAs\\s+(?:a|an|our)\\s+((?:Senior|Staff|Lead|Principal|Junior|Mid)?\\s*(?:Frontend|Front-end|Backend|Back-end|Full[\\s-]Stack|Software\\s+Development|Software|UI/UX|UI|Web|Platform)?\\s*(?:Developer|Engineer|Architect))(?:,|\\s|\\n|$)") {
+                let range = NSRange(jobText.startIndex..., in: jobText)
+                if let match = asRoleRegex.firstMatch(in: jobText, range: range), match.numberOfRanges > 1,
+                   let r = Range(match.range(at: 1), in: jobText) {
+                    role = String(jobText[r]).trimmingCharacters(in: .whitespacesAndNewlines)
                 }
             }
         }

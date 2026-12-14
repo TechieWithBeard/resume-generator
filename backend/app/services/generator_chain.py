@@ -21,6 +21,7 @@ from backend.app.models.resume import (
     LLMConfig,
     PreflightReport,
     ResumeData,
+    TemplateConfig,
     format_job_title,
 )
 from backend.app.services.template_engine import template_engine
@@ -111,6 +112,7 @@ class GeneratorChain:
         base_resume: ResumeData,
         config: LLMConfig,
         template_id: str = "modern",
+        template_config: Optional[TemplateConfig] = None,
     ) -> AsyncGenerator[Dict, None]:
         """
         Executes multi-stage reasoning pipeline and yields SSE events:
@@ -122,6 +124,7 @@ class GeneratorChain:
         """
         job_text = (job_input.job_description or "").strip()
         doc_type = getattr(job_input, "document_type", "resume") or "resume"
+        strict_one_page = bool(getattr(job_input, "strict_one_page", False) and doc_type != "cv")
         effective_template_id = "cv_executive" if (doc_type == "cv" and template_id in ("modern", "default")) else template_id
         now_str = lambda: datetime.now().strftime("%H:%M:%S")
 
@@ -137,7 +140,11 @@ class GeneratorChain:
         }
         await asyncio.sleep(0.2)
 
-        mode_label = "Executive Curriculum Vitae (Multi-page CV)" if doc_type == "cv" else "Targeted Resume (1-2 Pages)"
+        mode_label = (
+            "Executive Curriculum Vitae (Multi-page CV)"
+            if doc_type == "cv"
+            else ("Targeted Resume (Strict 1-Page Mode)" if strict_one_page else "Targeted Resume (1-2 Pages)")
+        )
         yield {
             "type": "thought",
             "step": "analysis",
@@ -360,6 +367,7 @@ class GeneratorChain:
                     doc_type=doc_type,
                     company_research=company_research_data,
                     human_guidance=job_input.human_guidance,
+                    strict_one_page=strict_one_page,
                 ):
                     if chunk_ev.get("type") == "llm_complete":
                         tailored_resume = chunk_ev["resume"]
@@ -440,6 +448,22 @@ class GeneratorChain:
             company=target_company,
             company_research=company_research_data,
         )
+
+        if strict_one_page:
+            yield {
+                "type": "thought",
+                "step": "verification",
+                "content": "Enforcing Strict 1-Page Budget: summarizing & prioritizing highlights, projects, and skills for single-page fit...",
+                "timestamp": now_str(),
+            }
+            verified_resume, one_page_audit = await self._condense_for_one_page(
+                verified_resume,
+                audit_report,
+                keywords,
+                llm=llm,
+            )
+            verification_audit.append(one_page_audit)
+
         audit_report.anti_hallucination_audit = verification_audit
 
         for item in verification_audit:
@@ -462,8 +486,19 @@ class GeneratorChain:
         # -------------------------------------------------------------
         # STAGE 5: Template Rendering & Complete Event
         # -------------------------------------------------------------
+        effective_config = template_config.model_copy(deep=True) if template_config else None
+        if strict_one_page:
+            if effective_config is None:
+                effective_config = TemplateConfig(template_id=effective_template_id, density="compact", strict_one_page=True)
+            else:
+                effective_config.strict_one_page = True
+
         rendered_html = template_engine.render(
-            verified_resume, template_id=effective_template_id, highlight_diff=False, base_resume=base_resume
+            verified_resume,
+            template_id=effective_template_id,
+            highlight_diff=False,
+            base_resume=base_resume,
+            config=effective_config,
         )
 
         from backend.app.services.resume_score_checker import resume_score_checker
@@ -491,11 +526,11 @@ class GeneratorChain:
         Even for concise titles/headlines, extracts entities and infers core domain competencies.
         """
         common_tech = [
-            "Angular", "TypeScript", "JavaScript", "Signals", "RxJS", "Nx", "Monorepos",
+            "Angular", "AngularJS", "TypeScript", "JavaScript", "Signals", "RxJS", "Nx", "Monorepos",
             "Design Systems", "Architecture", "Microfrontends", "React", "ReactJs", "Next.js", "Vue",
             "Python", "FastAPI", "Node.js", "REST APIs", "GraphQL", "LangChain", "LangGraph",
             "RAG", "Streaming", "State Management", "NgRx", "Redux", "Cypress", "Playwright", "Karma", "Jest",
-            "Docker", "Docker Compose", "Linux", "Kubernetes", "CI/CD", "Azure", "AWS", "GCP", "Webpack", "Vite",
+            "Docker", "Docker Compose", "Linux", "Kubernetes", "CI/CD", "Azure", "AWS", "GCP", "Webpack", "Vite", "Grunt", "Gulp",
             "Accessibility", "WCAG", "Performance", "Web Vitals", "Optimization", "SaaS",
             "Tailwind", "SCSS", "HTML5", "CSS3", "Git",
             # Core Web & API Standards
@@ -613,10 +648,21 @@ class GeneratorChain:
                     if 1 < len(cand) <= 40 and len(cand.split()) <= 4:
                         company = cand
 
+        # Priority 1b: "<Company> is building / developing / creating..." (also handles concatenated headings like 'stackPromptwatch is building')
+        if not company:
+            building_match = re.search(
+                r"(?:^|[\n\.\?!:\s]|[a-z])([A-Z][A-Za-z0-9\.\-&]{1,35})\s+is\s+(?:building|developing|creating|revolutionizing|on a mission|the leading|a leading)\b",
+                job_text,
+            )
+            if building_match:
+                cand = building_match.group(1).strip()
+                if cand.lower() not in {"it", "this", "that", "here", "there", "which", "who", "our", "the", "we"} and len(cand.split()) <= 3:
+                    company = cand
+
         # Priority 2: Sentence starter "At <Company>, we / you / our" or "Join <Company>"
         if not company:
             intro_match = re.search(
-                r"(?:^|[\n\.\?!]\s*)(?:At|Join)\s+([A-Z][A-Za-z0-9\.\s&]+?)(?:,\s*|\s+(?:we|you|our|is|are|develop|build|create|help|empower|deliver)\b)",
+                r"(?:^|[\n\.\?!:]\s*)(?:At|Join)\s+([A-Z][A-Za-z0-9\.\s&]+?)(?:,\s*|\s+(?:we|you|our|is|are|develop|build|create|help|empower|deliver)\b)",
                 job_text
             )
             if intro_match:
@@ -635,9 +681,10 @@ class GeneratorChain:
                 cand = comp_match.group(1).strip()
                 prefix = job_text[:comp_match.start()].lower()
                 is_prior = any(m in prefix[-40:] for m in ["worked", "previously", "prior", "experience", "alumni", "history"])
+                is_location_ref = bool(re.search(r"\b(?:hq|headquarters|located|based|office|heart)\s*$", prefix[-25:]))
                 is_disjunctive = " or " in cand.lower() or "/" in cand
                 is_generic = any(re.search(rf"\b{k}\b", cand.lower()) for k in ["engineer", "developer", "senior", "lead", "architect", "scientist", "manager", "team", "scale"])
-                if 1 < len(cand) <= 40 and len(cand.split()) <= 4 and not is_generic and not is_prior and not is_disjunctive:
+                if 1 < len(cand) <= 40 and len(cand.split()) <= 4 and not is_generic and not is_prior and not is_location_ref and not is_disjunctive:
                     company = cand
 
         # Priority 4: Headline match e.g. "Senior Engineer at Acme Corp"
@@ -658,24 +705,34 @@ class GeneratorChain:
 
         # 2. Location Extraction
         location = None
-        loc_match = re.search(
+        loc_terms = ["netherlands", "utrecht", "amsterdam", "remote", "bangalore", "bengaluru", "usa", "tx", "ca", "uk", "germany", "india", "hyderabad", "pune", "mumbai"]
+        for loc_match in re.finditer(
             r"(?:—|–|-|\||,|\sin\s|\bLocation:\s*|\bBased in\s*)\s*([A-Za-z\s]+(?:,\s*[A-Za-z\s]+)?)",
             job_text,
             re.I
-        )
-        if loc_match:
+        ):
             candidate_loc = loc_match.group(1).strip()
-            if any(term in candidate_loc.lower() for term in ["netherlands", "utrecht", "amsterdam", "remote", "bangalore", "bengaluru", "usa", "tx", "ca", "uk", "germany", "india", "hyderabad", "pune", "mumbai"]):
-                location = candidate_loc
+            if len(candidate_loc) <= 45:
+                matched_term = next(
+                    (term for term in loc_terms if re.search(rf"\b{re.escape(term)}\b", candidate_loc, re.I)),
+                    None,
+                )
+                if matched_term:
+                    if len(candidate_loc.split()) > 3 or re.match(r"^(?:in|the|heart|center)\b", candidate_loc, re.I):
+                        location = matched_term.upper() if matched_term in ("usa", "tx", "ca", "uk") else matched_term.title()
+                    else:
+                        location = candidate_loc
+                    break
 
         if not location:
-            # Check opening lines for standalone location or known tech hub names
+            # Check opening lines first, then entire JD for known tech hub names
             known_locs = [
                 "Bangalore", "Bengaluru", "Hyderabad", "Pune", "Mumbai", "Chennai", "Delhi", "Noida", "Gurgaon", "India",
                 "Amsterdam", "Utrecht", "Rotterdam", "Netherlands", "Berlin", "Munich", "Frankfurt", "Germany",
                 "London", "UK", "United Kingdom", "Dublin", "Ireland", "San Francisco", "Austin", "New York", "Remote"
             ]
-            for line in job_text.splitlines()[:6]:
+            lines = job_text.splitlines()
+            for line in lines[:6] + lines[6:]:
                 clean_l = line.strip().strip("—–-|:•,; \t\n")
                 for kl in known_locs:
                     if clean_l.lower() == kl.lower() or re.search(rf"\b{re.escape(kl)}\b", clean_l, re.I):
@@ -702,7 +759,7 @@ class GeneratorChain:
 
             if not role:
                 role_match = re.search(
-                    r"((?:Senior|Staff|Lead|Principal|Junior|Mid|Head of)?\s*(?:Frontend|Front-end|Backend|Back-end|Full\s*Stack|Software|UI/UX|UI|Web|Platform|Embedded|Firmware|Mobile|iOS|Android|DevOps|Systems)\s*(?:Angular|React|Vue)?\s*(?:Engineer|Developer|Architect|Lead))",
+                    r"((?:Senior|Staff|Lead|Principal|Junior|Mid|Head of)?\s*(?:Frontend|Front-end|Backend|Back-end|Full\s*Stack|Software(?:\s+Development)?|UI/UX|UI|Web|Platform|Embedded|Firmware|Mobile|iOS|Android|DevOps|Systems)\s*(?:Angular|React|Vue)?\s*(?:Engineer|Developer|Architect|Lead))",
                     job_text,
                     re.I,
                 )
@@ -1435,16 +1492,18 @@ class GeneratorChain:
                         clean_h
                     )
 
-            # 11. Data Visualization, Dashboards & Charting (Highcharts / eCharts)
-            has_viz_req = any(
+            # 11. Data Visualization, Dashboards & Charting (Highcharts / eCharts only when JD requests them)
+            has_echarts_req = "echarts" in direct_matches_low or any("echarts" in t.lower() for t in audit.transferable_skills)
+            has_viz_req = has_echarts_req or any(
                 k in direct_matches_low or any(k in t.lower() for t in audit.transferable_skills)
-                for k in ["echarts", "highcharts", "data visualization", "dashboards", "charts", "graphs", "interactive charts", "visualizations"]
+                for k in ["highcharts", "data visualization", "dashboards", "charts", "graphs", "interactive charts", "visualizations"]
             )
             if has_viz_req:
                 if any(w in h_low for w in ["highcharts", "visualization", "widgets"]):
+                    viz_lib_note = "Highcharts (eCharts-compatible paradigms)" if has_echarts_req else "Highcharts"
                     clean_h = re.sub(
                         r"(?i)(?:creating|created|built) (?:reusable )?visualization widgets (?:using )?highcharts",
-                        "Architected reusable, interactive data visualization widgets and telemetry dashboards using Highcharts (eCharts-compatible paradigms), rendering complex enterprise datasets with responsive cross-browser performance",
+                        f"Architected reusable, interactive data visualization widgets and telemetry dashboards using {viz_lib_note}, rendering complex enterprise datasets with responsive cross-browser performance",
                         clean_h
                     )
 
@@ -1493,6 +1552,144 @@ class GeneratorChain:
         scored = sorted(tailored, key=_score_highlight, reverse=True)
         return scored
 
+    @staticmethod
+    def _get_seniority_tier(title: Optional[str]) -> Tuple[int, Set[str]]:
+        """Returns (seniority_tier, rank_tokens) for a job title."""
+        if not title:
+            return 2, set()
+        t_low = title.lower()
+        rank_map = [
+            (7, ("chief", "cto", "cio", "cpo", "vp", "vice president", "evp", "svp", "director", "head")),
+            (6, ("principal", "distinguished", "fellow", "architect")),
+            (5, ("staff",)),
+            (4, ("lead", "tech lead", "team lead")),
+            (3, ("senior", "sr", "manager")),
+            (1, ("intern", "trainee", "apprentice", "junior", "jr", "associate", "entry")),
+        ]
+        present_tokens: Set[str] = set()
+        max_tier = 2
+        for tier, keywords in rank_map:
+            for kw in keywords:
+                if re.search(rf"\b{re.escape(kw)}\b", t_low):
+                    present_tokens.add(kw)
+                    if tier > max_tier or (max_tier == 2 and tier == 1):
+                        max_tier = tier
+        return max_tier, present_tokens
+
+    def _get_verified_seniority_bounds(self, base: ResumeData) -> Tuple[int, Set[str], str]:
+        """
+        Inspects base.title and verified base.experience roles to determine
+        the candidate's highest verified seniority tier, rank tokens, and base headline title.
+        """
+        base_title = format_job_title(base.title) if base.title else "Software Engineer"
+        candidates = [base_title] + [exp.role for exp in (base.experience or []) if exp.role]
+        max_tier = 1
+        verified_tokens: Set[str] = set()
+        for role_str in candidates:
+            tier, tokens = self._get_seniority_tier(role_str)
+            max_tier = max(max_tier, tier)
+            verified_tokens.update(tokens)
+        return max_tier, verified_tokens, base_title
+
+    def _is_unverified_title_promotion(self, base: ResumeData, candidate_title: Optional[str]) -> bool:
+        """
+        Returns True if candidate_title claims a seniority rank (e.g. Staff, Principal, Lead, Director)
+        higher than or absent from the candidate's verified Ground Truth profile, OR introduces an
+        unverified specialty discipline (e.g. Full Stack, Backend, DevOps, Embedded, ML) absent from base titles.
+        """
+        if not candidate_title or not candidate_title.strip():
+            return False
+        max_tier, verified_tokens, base_title = self._get_verified_seniority_bounds(base)
+        cand_tier, cand_tokens = self._get_seniority_tier(candidate_title)
+        if cand_tier > max_tier:
+            return True
+        elevated_tokens = {
+            "staff", "principal", "distinguished", "fellow", "director", "vp",
+            "vice president", "chief", "cto", "cio", "cpo", "evp", "svp",
+            "head", "lead", "tech lead", "team lead", "architect", "manager",
+        }
+        if (cand_tokens & elevated_tokens) - verified_tokens:
+            return True
+
+        verified_role_corpus = " ".join(
+            [base_title] + [exp.role for exp in (base.experience or []) if exp.role]
+        ).lower()
+        cand_low = candidate_title.lower()
+        discipline_patterns = [
+            ("fullstack", r"\bfull[\s\-]?stack\b"),
+            ("backend", r"\bback[\s\-]?end\b"),
+            ("devops", r"\bdevops\b"),
+            ("sre", r"\bsre\b|\bsite reliability\b"),
+            ("embedded", r"\bembedded\b"),
+            ("firmware", r"\bfirmware\b"),
+            ("mobile", r"\bmobile\b"),
+            ("ios", r"\bios\b"),
+            ("android", r"\bandroid\b"),
+            ("data", r"\bdata\b"),
+            ("ml", r"\bml\b|\bmachine learning\b"),
+            ("security", r"\bsecurity\b"),
+            ("qa", r"\bqa\b|\bquality assurance\b"),
+        ]
+        for _, pat in discipline_patterns:
+            if re.search(pat, cand_low) and not re.search(pat, verified_role_corpus):
+                return True
+        return False
+
+    def _resolve_truthful_title(self, base: ResumeData, target_role: Optional[str] = None) -> str:
+        """
+        Returns a truthful professional headline anchored to base.title, never promoting
+        the candidate to an unverified seniority rank from target_role.
+        """
+        return format_job_title(base.title) if base.title else "Software Engineer"
+
+    def _sanitize_summary_seniority(
+        self,
+        base: ResumeData,
+        summary: str,
+        truthful_title: str,
+        target_role: Optional[str] = None,
+    ) -> Tuple[str, bool]:
+        """
+        Prevents the summary from falsely claiming an unverified promoted title
+        (e.g. 'Staff Software Development Engineer - Web with 7+ years...').
+        Returns (sanitized_summary, was_modified).
+        """
+        if not summary:
+            return summary, False
+
+        _, verified_tokens, _ = self._get_verified_seniority_bounds(base)
+        modified = False
+        cleaned = summary
+
+        # 1. Replace leading target_role self-identification if target_role promotes seniority
+        if target_role and self._is_unverified_title_promotion(base, target_role):
+            role_esc = re.escape(target_role.strip())
+            leading_role_pat = rf"^((?:Accomplished|Distinguished|Seasoned|Experienced|Results-driven|Versatile|As an?|I am an?)?\s*){role_esc}(?=\s+(?:with|who|bringing|specializing|delivering|focused)\b|\s*,)"
+            new_cleaned, count = re.subn(leading_role_pat, rf"\1{truthful_title}", cleaned, count=1, flags=re.IGNORECASE)
+            if count > 0:
+                cleaned = new_cleaned
+                modified = True
+
+        # 2. Catch any other leading self-claim using an unverified elevated rank
+        elevated_ranks = [
+            "staff", "principal", "distinguished", "fellow", "director",
+            "vp", "vice president", "chief", "head of", "lead", "tech lead", "team lead",
+        ]
+        unverified = [r for r in elevated_ranks if r.replace(" of", "") not in verified_tokens]
+        if unverified:
+            ranks_alt = "|".join(re.escape(r) for r in unverified)
+            generic_pat = (
+                rf"^((?:Accomplished|Distinguished|Seasoned|Experienced|Results-driven|Versatile|As an?)?\s*)"
+                rf"(?:Senior\s+)?(?:{ranks_alt})\b[^.,;\n]{{0,70}}?"
+                rf"(?=\s+(?:with|who|bringing|specializing|delivering|focused)\b)"
+            )
+            new_cleaned, count = re.subn(generic_pat, rf"\1{truthful_title}", cleaned, count=1, flags=re.IGNORECASE)
+            if count > 0:
+                cleaned = new_cleaned
+                modified = True
+
+        return cleaned, modified
+
     def _align_resume_heuristically(
         self,
         base: ResumeData,
@@ -1515,9 +1712,11 @@ class GeneratorChain:
 
         years_exp = self._extract_experience_years(base)
         years_phrase = f"with {years_exp} of" if "+" in years_exp or "year" in years_exp else f"with {years_exp}"
+        truthful_title = self._resolve_truthful_title(base, target_role)
+        is_title_promotion = self._is_unverified_title_promotion(base, target_role)
 
         if is_mismatch:
-            role_display = base.target_role or "Senior Software Engineer"
+            role_display = truthful_title
             transferable_note = f" Candidate focus: {notes}." if notes else ""
             if doc_type == "cv":
                 tailored_summary = (
@@ -1542,20 +1741,22 @@ class GeneratorChain:
             has_viz = any(v in [m.lower() for m in audit.direct_matches] for v in ["echarts", "highcharts", "data visualization", "dashboards", "charts", "graphs", "interactive charts"])
             leadership_phrase = " and technical leadership" if has_lead else ""
             viz_phrase = " and interactive data visualization dashboards" if has_viz else ""
+            summary_role = truthful_title if is_title_promotion else target_role
+            target_alignment_clause = f", aligned for {target_role} initiatives" if is_title_promotion else ""
 
             if doc_type == "cv":
-                company_target = f" targeting {company}'s SaaS ecosystem" if company else ""
+                company_target = f" targeting {company}'s platform ecosystem" if company else ""
                 tailored_summary = (
-                    f"Distinguished {target_role} {years_phrase} engineering leadership designing "
-                    f"high-performance, reliable, and accessible enterprise software platforms{leadership_phrase}{viz_phrase}{company_target}. "
+                    f"Accomplished {summary_role} {years_phrase} engineering experience designing "
+                    f"high-performance, reliable, and accessible enterprise software platforms{leadership_phrase}{viz_phrase}{target_alignment_clause}{company_target}. "
                     f"Deep technical mastery across {top_matches}.{achieve_phrase} "
                     f"Substantial experience collaborating with {collab_scope}. "
                     f"Adept at technical governance, cross-functional mentoring, and executing production-grade architecture."
                 )
             else:
                 tailored_summary = (
-                    f"Accomplished {target_role} {years_phrase} proven track record designing and architecting "
-                    f"high-scale enterprise applications{leadership_phrase}{viz_phrase}. Deep specialization in {top_matches}.{achieve_phrase} "
+                    f"Accomplished {summary_role} {years_phrase} proven track record designing and architecting "
+                    f"high-scale enterprise applications{leadership_phrase}{viz_phrase}{target_alignment_clause}. Deep specialization in {top_matches}.{achieve_phrase} "
                     f"Adept at technical governance, driving system architecture, and delivering high-performance user experiences{company_phrase}."
                 )
 
@@ -1564,10 +1765,11 @@ class GeneratorChain:
         matched_set = {m.lower() for m in audit.direct_matches}
 
         # Dedicated Data Visualization category if requested and supported
-        has_viz_req = any(v in matched_set for v in ["echarts", "highcharts", "data visualization", "dashboards", "charts", "graphs", "interactive charts"])
+        has_echarts_req = "echarts" in matched_set or any("echarts" in t.lower() for t in audit.transferable_skills)
+        has_viz_req = has_echarts_req or any(v in matched_set for v in ["highcharts", "data visualization", "dashboards", "charts", "graphs", "interactive charts"])
         if has_viz_req:
             new_skills["data visualization & dashboards"] = [
-                "Highcharts (eCharts-Compatible)",
+                "Highcharts (eCharts-Compatible)" if has_echarts_req else "Highcharts & Data Visualization",
                 "Interactive Dashboards & Telemetry",
                 "Complex Dataset Rendering",
                 "Reusable Chart Widgets",
@@ -1671,20 +1873,28 @@ class GeneratorChain:
             tagline = f"Senior Frontend Architecture • {', '.join(audit.direct_matches[:3]) if audit.direct_matches else 'Angular & Scalable Web Platforms'}"
         else:
             tag_parts = []
-            if any(w in target_role.lower() for w in ["lead", "architect", "staff", "principal"]):
+            if any(w in target_role.lower() for w in ["lead", "architect", "staff", "principal"]) and not is_title_promotion:
                 tag_parts.append(f"{formatted_role} Architecture")
             else:
                 tag_parts.append("Enterprise Architecture")
 
             # Framework & component architecture
             if "angular" in matched_set and "react" in matched_set:
-                tag_parts.append("Angular & Component Architecture")
+                tag_parts.append("Angular & React Architecture")
             elif "angular" in matched_set:
                 tag_parts.append("Angular & Modern Web Systems")
+            elif "react" in matched_set and "typescript" in matched_set:
+                tag_parts.append("React & TypeScript Architecture")
+            elif "react" in matched_set:
+                tag_parts.append("React & Component Architecture")
+            elif "typescript" in matched_set:
+                tag_parts.append("TypeScript & Scalable Web Systems")
 
             # Visualization
-            if has_viz_req:
+            if has_echarts_req:
                 tag_parts.append("Data Visualization (Highcharts/eCharts)")
+            elif has_viz_req:
+                tag_parts.append("Data Visualization")
 
             # Nx / Monorepos
             if any("nx" in m.lower() or "monorepo" in m.lower() for m in audit.direct_matches):
@@ -1707,7 +1917,7 @@ class GeneratorChain:
 
         return ResumeData(
             name=base.name,
-            title=formatted_role,
+            title=truthful_title,
             tagline=tagline,
             location=base.location,
             email=base.email,
@@ -2055,6 +2265,84 @@ class GeneratorChain:
             "char_count": chars,
         }
 
+    async def rephrase_bullet(
+        self,
+        text: str,
+        role: str = "",
+        company: str = "",
+        config: Optional[LLMConfig] = None,
+    ) -> Dict[str, Any]:
+        """
+        Rephrases a single candidate achievement bullet point to sound executive, concise,
+        and action-oriented while strictly preserving 100% of factual metrics, tools, and scope.
+        """
+        raw_text = (text or "").strip()
+        if not raw_text:
+            return {"success": False, "error": "Bullet text is empty.", "rephrased": ""}
+
+        rephrased = ""
+        provider_used = "deterministic"
+        llm = self._get_llm(config) if config else self._get_llm(LLMConfig(provider="auto"))
+        if llm:
+            try:
+                from langchain_core.messages import HumanMessage, SystemMessage
+
+                system_prompt = (
+                    "You are an expert Executive Resume Editor. Rewrite the candidate's draft resume bullet point "
+                    "into ONE crisp, high-impact, action-oriented achievement bullet.\n\n"
+                    "STRICT RULES:\n"
+                    "1. ZERO HALLUCINATION: Keep 100% of the candidate's factual claims, technologies, metrics, and scope. "
+                    "NEVER invent percentages, numbers, tools, or outcomes not present in the draft.\n"
+                    "2. Start with a strong past-tense (or present-tense if ongoing) engineering action verb "
+                    "(e.g., Architected, Spearheaded, Engineered, Optimized, Designed, Led, Implemented).\n"
+                    "3. Keep it concise (1-2 lines max, ~15-35 words), grammatical, and end with a period.\n"
+                    "4. Output ONLY the rewritten bullet text—NO leading '-', '•', quotes, markdown, or explanation."
+                )
+                context_parts = []
+                if role:
+                    context_parts.append(f"Role: {role}")
+                if company:
+                    context_parts.append(f"Company: {company}")
+                context_str = f"Context ({', '.join(context_parts)})\n" if context_parts else ""
+                user_msg = f"{context_str}Draft bullet:\n{raw_text}\n\nRewritten professional bullet:"
+
+                res = await asyncio.wait_for(
+                    llm.ainvoke([SystemMessage(content=system_prompt), HumanMessage(content=user_msg)]),
+                    timeout=12.0,
+                )
+                cand = (res.content if hasattr(res, "content") else str(res)).strip()
+                cand = re.sub(r"^```(?:text|markdown)?\s*", "", cand)
+                cand = re.sub(r"\s*```$", "", cand).strip()
+                # Take first non-empty line, strip bullet prefixes and surrounding quotes
+                lines = [ln.strip() for ln in cand.splitlines() if ln.strip()]
+                if lines:
+                    cand = re.sub(r"^[\-\*\•\d\.]+\s*", "", lines[0]).strip().strip('"\'')
+                if cand and len(cand) >= 12 and len(cand) <= 400:
+                    if not cand.endswith((".", "!", "?")):
+                        cand += "."
+                    rephrased = cand
+                    provider_used = getattr(config, "provider", "auto") if config else "auto"
+            except Exception:
+                rephrased = ""
+
+        if not rephrased:
+            # Deterministic professional cleanup fallback
+            cleaned = re.sub(r"\s+", " ", raw_text.lstrip("-•* ")).strip()
+            cleaned = re.sub(r"^i\s+", "", cleaned, flags=re.IGNORECASE)
+            cleaned = re.sub(r"\blegacy Application\b", "legacy applications", cleaned)
+            cleaned = re.sub(r"\bmultiple legacy application\b", "multiple legacy applications", cleaned, flags=re.IGNORECASE)
+            if cleaned:
+                cleaned = cleaned[0].upper() + cleaned[1:]
+                if not cleaned.endswith((".", "!", "?")):
+                    cleaned += "."
+            rephrased = cleaned
+
+        return {
+            "success": True,
+            "rephrased": rephrased,
+            "provider": provider_used,
+        }
+
     async def _run_llm_alignment_stream(
         self,
         llm,
@@ -2066,6 +2354,7 @@ class GeneratorChain:
         doc_type: str = "resume",
         company_research: Optional[Dict[str, Any]] = None,
         human_guidance: Optional[Dict[str, Any]] = None,
+        strict_one_page: bool = False,
     ) -> AsyncGenerator[Dict, None]:
         """
         Runs LangChain streaming chain (astream) with strict anti-hallucination system prompt.
@@ -2074,12 +2363,35 @@ class GeneratorChain:
         now_str = lambda: datetime.now().strftime("%H:%M:%S")
         from langchain_core.messages import HumanMessage, SystemMessage
 
+        truthful_title = self._resolve_truthful_title(base, target_role)
+        title_invariance_rule = (
+            f"STRICT TITLE & SENIORITY INVARIANCE: Keep 'title' strictly anchored to the candidate's verified profile "
+            f"('{truthful_title}') or verified experience roles — NEVER upgrade, inflate, or overwrite 'title' or the opening of 'summary' "
+            f"with an unverified higher seniority rank from TARGET ROLE (e.g., do NOT claim the candidate IS a 'Staff', 'Principal', 'Lead', 'Architect', 'Director', 'VP', or 'Head' "
+            f"if not verified in their base profile). 'target_role' holds the role being applied for; 'title' is the candidate's actual current professional headline.\n"
+        )
+
+        one_page_directive = ""
+        if strict_one_page and doc_type != "cv":
+            has_projects = bool(base.projects)
+            bullet_guidance = (
+                "keep up to 5 bullets for the most recent role, 3 for the second role, and 2–3 for older roles, plus at most 2 concise project items"
+                if has_projects
+                else "keep 6–7 impactful bullets for the most recent role, 3–4 for the second role, and 3 for older roles so the 1-page layout is full and balanced"
+            )
+            one_page_directive = (
+                "8. STRICT 1-PAGE LENGTH BUDGET (CRITICAL): This resume MUST fit onto ONE full, well-balanced page (avoid overflowing to page 2 and avoid leaving half the page empty). "
+                "Keep 'summary' to 3 crisp sentences (~65–75 words). "
+                "Summarize and consolidate redundant bullets into punchy, high-impact bullets (~14–24 words each) "
+                f"preserving key metrics and JD-matched skills: {bullet_guidance}.\n\n"
+            )
+
         if doc_type == "cv":
             comp_intel = ""
             if company_research:
                 comp_intel = (
                     f"TARGET COMPANY DOSSIER (FROM LANGCHAIN WEB SEARCH TOOL):\n"
-                    f"- Company: {company_research.get('company_name', company or 'Target Company')}\n"
+                    f"- Company: {company_research.get('company_name', company or 'Not specified')}\n"
                     f"- Mission: {company_research.get('mission', '')}\n"
                     f"- Engineering Culture: {company_research.get('culture', '')}\n"
                     f"- Technical Focus: {company_research.get('tech_focus', '')}\n"
@@ -2092,14 +2404,15 @@ class GeneratorChain:
                 "STRICT CONSTRAINTS:\n"
                 "1. STRICT FACTUAL INVARIANCE: You MUST ONLY use the candidate's verified companies, employment dates, projects, and educational credentials. "
                 "NEVER invent new employers, change dates, or invent degrees.\n"
-                "2. INHERENT DOMAIN COMPETENCIES: You are encouraged and instructed to incorporate foundational industry competencies and terminology that are inherent to the candidate's verified background and requested by the Job Description (e.g. for frontend/software engineers: HTML5, CSS3, JavaScript ES6+, AJAX, JSON, RESTful Web Services, Unit Testing, Agile/Scrum, CI/CD, Design Patterns, Data Structures, High Performance & Scalability). Do NOT strip or avoid these standard fundamentals.\n"
-                "3. In the output JSON, you MUST generate two dedicated bespoke paragraphs:\n"
+                f"2. {title_invariance_rule}"
+                "3. INHERENT DOMAIN COMPETENCIES: You are encouraged and instructed to incorporate foundational industry competencies and terminology that are inherent to the candidate's verified background and requested by the Job Description (e.g. for frontend/software engineers: HTML5, CSS3, JavaScript ES6+, AJAX, JSON, RESTful Web Services, Unit Testing, Agile/Scrum, CI/CD, Design Patterns, Data Structures, High Performance & Scalability). Do NOT strip or avoid these standard fundamentals.\n"
+                "4. In the output JSON, you MUST generate two dedicated bespoke paragraphs:\n"
                 "   - 'why_company': 1 inspiring, authentic paragraph answering why the candidate wants to join this specific company, directly integrating the company's mission and engineering culture.\n"
                 "   - 'why_fit': 1 powerful paragraph explaining why the candidate is an exceptional fit for the target role, connecting verified achievements and technical mastery directly to the position.\n"
-                "4. 'experience' and 'highlights' MANDATE: You MUST include ALL verified employers in 'experience'. "
+                "5. 'experience' and 'highlights' MANDATE: You MUST include ALL verified employers in 'experience'. "
                 "For EVERY employer, you MUST provide 4 to 7 comprehensive, tailored bullet points in 'highlights' that explicitly speak to the target JD's requirements (e.g. unit testing, scalable architecture, low-level design decomposition, CI/CD automation) while strictly grounding all metrics, companies, and timelines in the verified profile. DO NOT omit or return an empty 'highlights' array under any circumstances.\n"
-                "5. 'education' MANDATE: You MUST PRESERVE all verified degrees and educational institutions from the candidate base profile. DO NOT omit or return an empty 'education' array under any circumstances.\n"
-                "6. Maintain and preserve projects, certifications, and publications from the base profile.\n\n"
+                "6. 'education' MANDATE: You MUST PRESERVE all verified degrees and educational institutions from the candidate base profile. DO NOT omit or return an empty 'education' array under any circumstances.\n"
+                "7. Maintain and preserve projects, certifications, and publications from the base profile.\n\n"
                 "TWO-PHASE OUTPUT REQUIREMENTS:\n"
                 "Phase 1: Write your Strategic Alignment Reasoning (3-5 concise sentences explaining the alignment strategy, "
                 "company synergy, and high-impact achievements elevated).\n"
@@ -2112,12 +2425,15 @@ class GeneratorChain:
                 "STRICT CONSTRAINTS:\n"
                 "1. STRICT FACTUAL INVARIANCE: You MUST ONLY use the candidate's verified companies, employment dates, and educational credentials. "
                 "NEVER invent new employers, change dates, or invent degrees.\n"
-                "2. INHERENT DOMAIN COMPETENCIES: You are encouraged and instructed to incorporate foundational industry competencies and terminology that are inherent to the candidate's verified background and requested by the Job Description (e.g. for frontend/software engineers: HTML5, CSS3, JavaScript ES6+, AJAX, JSON, RESTful Web Services, Unit Testing, Agile/Scrum, CI/CD, Design Patterns, Data Structures, High Performance & Scalability). Do NOT strip or avoid these standard fundamentals.\n"
-                "3. 'experience' and 'highlights' MANDATE: You MUST include ALL verified employers in 'experience'. "
+                f"2. {title_invariance_rule}"
+                "3. EXECUTIVE 'summary' TAILORING: Rewrite 'summary' (2–4 concise, impactful sentences) to highlight how the candidate's verified background and technical strengths align directly with the target company's domain and top job requirements, while stating their verified professional level honestly.\n"
+                "4. INHERENT DOMAIN COMPETENCIES: You are encouraged and instructed to incorporate foundational industry competencies and terminology that are inherent to the candidate's verified background and requested by the Job Description (e.g. for frontend/software engineers: HTML5, CSS3, JavaScript ES6+, AJAX, JSON, RESTful Web Services, Unit Testing, Agile/Scrum, CI/CD, Design Patterns, Data Structures, High Performance & Scalability). Do NOT strip or avoid these standard fundamentals.\n"
+                "5. 'experience' and 'highlights' MANDATE: You MUST include ALL verified employers in 'experience'. "
                 "For EVERY employer, you MUST provide 3 to 6 comprehensive, impactful, tailored bullet points in 'highlights'. "
                 "Actively reframe their verified achievements to speak directly to the target role's core responsibilities and technical priorities (e.g. unit testing, scalable architecture, low-level design decomposition, CI/CD automation, supply chain/enterprise platforms) while strictly grounding all metrics, companies, and timelines in the verified profile. DO NOT omit or return an empty 'highlights' array under any circumstances.\n"
-                "4. 'skills': MUST preserve all verified candidate skills grouped by their existing categories (e.g. 'frontendArchitecture', 'state & testing', 'tooling & platform', 'mobile & cross-platform', 'ways of working'), reordering them so target keywords appear first, and including inherent requested fundamentals (e.g. HTML5, CSS3, JSON, AJAX, Unit Testing, Agile, Linux, Docker, OOP, Reusable Components). DO NOT invent a redundant flat 'Technical Skills' key that duplicates other categories.\n"
-                "5. 'education' MANDATE: You MUST PRESERVE all verified degrees and educational institutions from the candidate base profile. DO NOT omit or return an empty 'education' array under any circumstances.\n\n"
+                "6. 'skills': MUST preserve all verified candidate skills grouped by their existing categories (e.g. 'frontendArchitecture', 'state & testing', 'tooling & platform', 'mobile & cross-platform', 'ways of working'), reordering them so target keywords appear first, and including inherent requested fundamentals (e.g. HTML5, CSS3, JSON, AJAX, Unit Testing, Agile, Linux, Docker, OOP, Reusable Components). DO NOT invent a redundant flat 'Technical Skills' key that duplicates other categories.\n"
+                "7. 'education' MANDATE: You MUST PRESERVE all verified degrees and educational institutions from the candidate base profile. DO NOT omit or return an empty 'education' array under any circumstances.\n"
+                f"{one_page_directive}"
                 "TWO-PHASE OUTPUT REQUIREMENTS:\n"
                 "Phase 1: Write your Strategic Alignment Reasoning (3-5 concise sentences explaining the alignment strategy, "
                 "key technical skills prioritized, and high-impact achievements elevated).\n"
@@ -2136,16 +2452,19 @@ class GeneratorChain:
                 f"architectural discipline, and rapid ramp-up without inventing unverified skills.\n"
             )
 
+        company_line = f"TARGET COMPANY: {company}\n" if company else "TARGET COMPANY: (Not specified — leave 'target_company' null)\n"
         user_content = (
-            f"TARGET ROLE: {target_role}\n"
-            f"TARGET COMPANY: {company or 'Target Company'}\n"
+            f"TARGET ROLE (Role being applied for — do NOT inflate candidate 'title' to this rank): {target_role}\n"
+            f"{company_line}"
+            f"CANDIDATE VERIFIED HEADLINE TITLE: {truthful_title}\n"
             f"DOCUMENT TYPE: {doc_type.upper()}\n\n"
             f"JOB SPECIFICATION:\n{job_text[:15000]}\n\n"
             f"VERIFIED CANDIDATE BASE PROFILE:\n{json.dumps(base.model_dump(), indent=2)}\n\n"
             f"VERIFIED DIRECT SKILLS:\n{', '.join(audit.direct_matches)}\n"
             f"{guidance_text}\n"
-            f"CRITICAL SCHEMA REQUIREMENT: The 'experience' array MUST contain ALL employers from the base profile, "
-            f"and each employer MUST have at least 3-6 detailed achievement bullet points in 'highlights'. DO NOT output empty 'highlights'.\n"
+            f"CRITICAL SCHEMA REQUIREMENT: Keep 'title' grounded at '{truthful_title}'. "
+            f"The 'experience' array MUST contain ALL employers from the base profile, "
+            f"and each employer MUST have {'concise, well-paced achievement bullets tailored to fill a crisp 1-page layout without spilling to page 2' if strict_one_page else 'at least 3-6 detailed achievement bullet points'} in 'highlights'. DO NOT output empty 'highlights'.\n"
             f"INSTRUCTION: Begin with Phase 1 (Strategic Alignment Reasoning), followed immediately by Phase 2 (```json ... ```)."
         )
 
@@ -2260,6 +2579,214 @@ class GeneratorChain:
         else:
             yield {"type": "llm_error", "error": "No valid JSON structure found in LLM output."}
 
+    @staticmethod
+    def _compact_bullet_text(text: str, max_chars: int = 150) -> str:
+        """Deterministically trims verbose trailing clauses so a bullet stays concise without breaking grammar or metrics."""
+        cleaned = re.sub(r"\s+", " ", (text or "").strip())
+        if not cleaned:
+            return cleaned
+        if len(cleaned) <= max_chars:
+            return cleaned if cleaned.endswith((".", "!", "?")) else cleaned + "."
+
+        working = cleaned
+
+        # 1. Strip trailing participial/outcome fluff clauses cleanly at comma boundaries
+        trailing_clause_re = re.compile(
+            r",\s+(?:enabling|ensuring|improving|supporting|increasing|decreasing|reducing|lowering|"
+            r"accelerating|emphasizing|adopting|streamlining|automating|rendering|delivering|maintaining|"
+            r"investigating|while\s+\w+|and\s+(?:supporting|improving|reducing|enabling|ensuring|accelerating))"
+            r"\b[^.]*\.?$",
+            flags=re.IGNORECASE,
+        )
+        for _ in range(2):
+            trimmed = trailing_clause_re.sub("", working).strip(" ,;—–-")
+            if len(trimmed) >= 45 and trimmed != working:
+                working = trimmed
+                if len(working) <= max_chars:
+                    return working if working.endswith((".", "!", "?")) else working + "."
+            else:
+                break
+
+        # 2. Strip non-essential parenthetical asides (e.g., "(unit, integration, e2e)") if still over budget
+        no_parens = re.sub(r"\s*\([^)]{3,45}\)", "", working).strip(" ,;—–-")
+        if len(no_parens) >= 45 and len(no_parens) < len(working):
+            working = no_parens
+            if len(working) <= max_chars:
+                return working if working.endswith((".", "!", "?")) else working + "."
+
+        # 3. Split cleanly at the longest complete clause boundary (, or ;) inside max_chars
+        dangling_end_words = {
+            "by", "to", "for", "of", "with", "from", "into", "onto", "at", "in", "on", "as",
+            "and", "or", "the", "a", "an", "more", "most", "very", "stable", "frequent", "via", "using",
+        }
+        for sep in ("; ", ", "):
+            pos = working.rfind(sep, 45, max_chars)
+            while pos != -1:
+                candidate = working[:pos].strip(" ,;—–-")
+                last_word = candidate.split()[-1].lower().strip(".,;:") if candidate.split() else ""
+                if len(candidate) >= 45 and last_word not in dangling_end_words:
+                    return candidate if candidate.endswith((".", "!", "?")) else candidate + "."
+                pos = working.rfind(sep, 45, pos)
+
+        # 4. If only slightly over budget (e.g., <= max_chars + 25) and ends with a complete metric/clause, keep intact
+        if len(working) <= max_chars + 25:
+            return working if working.endswith((".", "!", "?")) else working + "."
+
+        # 5. Last resort for very long unbroken clauses: cut at word boundary and strip dangling words
+        cut = working[: max_chars - 1].rsplit(" ", 1)[0].rstrip(" ,;—–-:")
+        words = cut.split()
+        while len(words) > 6 and words[-1].lower().strip(".,;:") in dangling_end_words:
+            words.pop()
+        cut = " ".join(words).rstrip(" ,;—–-:") or working[: max_chars - 1].strip()
+        return cut if cut.endswith((".", "!", "?")) else cut + "."
+
+    async def _condense_for_one_page(
+        self,
+        resume: ResumeData,
+        audit: AlignmentReport,
+        keywords: List[str],
+        llm=None,
+    ) -> Tuple[ResumeData, AlignmentAuditItem]:
+        """
+        Enforces a strict single-page content budget on ResumeData:
+        - When an employer has more highlights than its 1-page slot allows and an LLM is active,
+          uses AI to summarize/consolidate overlapping achievements faithfully without fabrication.
+        - Applies deterministic ranking, clause tightening, and section caps as a hard ceiling.
+        """
+        condensed = resume.model_copy(deep=True)
+        matched_terms = [m.lower() for m in (audit.direct_matches or [])] + [k.lower() for k in (keywords or [])]
+        matched_set = list(dict.fromkeys(matched_terms))
+
+        def _bullet_priority(bullet: str) -> int:
+            b_low = bullet.lower()
+            score = sum(3 for t in matched_set if t and t in b_low)
+            if re.search(r"(\d+%|\d+x|\b\d+\+)", bullet):
+                score += 4
+            return score
+
+        # 1. Tighten executive summary only if excessively long (> 480 chars)
+        summary_text = re.sub(r"\s+", " ", (condensed.summary or "").strip())
+        if len(summary_text) > 480:
+            sentences = [s.strip() for s in re.split(r"(?<=[.!?])\s+", summary_text) if s.strip()]
+            picked: List[str] = []
+            for s in sentences:
+                candidate = " ".join(picked + [s])
+                if len(candidate) <= 480 or not picked:
+                    picked.append(s)
+                else:
+                    break
+            joined = " ".join(picked)
+            if len(joined) > 480:
+                joined = self._compact_bullet_text(joined, max_chars=480)
+            condensed.summary = joined
+
+        # 2. Compute dynamic per-role bullet budgets based on whether projects exist so the page is full (~85-95%) without spilling
+        if condensed.projects:
+            scored_projs = sorted(
+                enumerate(condensed.projects),
+                key=lambda p: (_bullet_priority(f"{p[1].name} {p[1].description} {' '.join(p[1].technologies or [])}"), -p[0]),
+                reverse=True,
+            )[:2]
+            scored_projs.sort(key=lambda p: p[0])
+            compact_projs = []
+            for _, proj in scored_projs:
+                proj_copy = proj.model_copy(deep=True)
+                if proj_copy.description and len(proj_copy.description) > 150:
+                    proj_copy.description = self._compact_bullet_text(proj_copy.description, max_chars=150)
+                if proj_copy.technologies and len(proj_copy.technologies) > 4:
+                    proj_copy.technologies = proj_copy.technologies[:4]
+                compact_projs.append(proj_copy)
+            condensed.projects = compact_projs
+
+        has_projects = bool(condensed.projects)
+        num_roles = len(condensed.experience or [])
+        if has_projects:
+            if num_roles >= 3:
+                role_budgets = [5, 3] + [2] * (num_roles - 2)
+            elif num_roles == 2:
+                role_budgets = [6, 4]
+            else:
+                role_budgets = [7]
+        else:
+            if num_roles >= 3:
+                role_budgets = [7, 4] + [3] * (num_roles - 2)
+            elif num_roles == 2:
+                role_budgets = [8, 5]
+            else:
+                role_budgets = [10]
+
+        for idx, exp in enumerate(condensed.experience):
+            budget = role_budgets[idx] if idx < len(role_budgets) else 3
+            orig_bullets = [h.strip() for h in (exp.highlights or []) if h and h.strip()]
+            if not orig_bullets:
+                continue
+
+            ai_consolidated: List[str] = []
+            if llm and len(orig_bullets) > budget:
+                try:
+                    from langchain_core.messages import HumanMessage, SystemMessage
+
+                    sys_msg = (
+                        "You are a concise Technical Resume Editor fitting a work experience section onto a full 1-PAGE resume.\n"
+                        f"Consolidate and rephrase the candidate's verified bullet points into EXACTLY {budget} crisp, complete, impactful bullets "
+                        "(each 12-20 words, max 155 characters, complete grammatical sentences).\n"
+                        "RULES:\n"
+                        "1. ZERO HALLUCINATION: Use ONLY tools, metrics, and facts present in the source bullets.\n"
+                        "2. NEVER cut off sentences or metrics mid-phrase. Keep percentages (e.g., 25-35%) intact.\n"
+                        "3. Return ONLY a JSON array of strings: [\"...\", \"...\"]"
+                    )
+                    usr_msg = (
+                        f"Role: {exp.role} at {exp.company}\n"
+                        f"Priority Job Keywords: {', '.join((audit.direct_matches or keywords)[:8])}\n"
+                        f"Source Verified Bullets ({len(orig_bullets)}):\n"
+                        + "\n".join(f"- {b}" for b in orig_bullets)
+                    )
+                    res = await asyncio.wait_for(
+                        llm.ainvoke([SystemMessage(content=sys_msg), HumanMessage(content=usr_msg)]),
+                        timeout=25.0,
+                    )
+                    raw_out = (res.content if hasattr(res, "content") else str(res)).strip()
+                    arr_match = re.search(r"\[.*\]", raw_out, re.DOTALL)
+                    if arr_match:
+                        parsed = json.loads(arr_match.group(0))
+                        if isinstance(parsed, list):
+                            cleaned_items = [
+                                self._compact_bullet_text(str(item), max_chars=180)
+                                for item in parsed
+                                if isinstance(item, str) and len(item.strip()) >= 12
+                            ]
+                            if len(cleaned_items) >= min(budget, len(orig_bullets)):
+                                ai_consolidated = cleaned_items[:budget]
+                except Exception:
+                    ai_consolidated = []
+
+            if ai_consolidated:
+                exp.highlights = ai_consolidated
+            else:
+                # Deterministic relevance selection preserving original order of selected bullets
+                indexed = list(enumerate(orig_bullets))
+                top_indexed = sorted(indexed, key=lambda pair: (_bullet_priority(pair[1]), -pair[0]), reverse=True)[:budget]
+                top_indexed.sort(key=lambda pair: pair[0])
+                exp.highlights = [self._compact_bullet_text(b, max_chars=180) for _, b in top_indexed]
+
+        # 3. Cap skills per category lightly only if overly large, keeping all categories intact
+        if condensed.skills:
+            compact_skills: Dict[str, List[str]] = {}
+            for cat, s_list in condensed.skills.items():
+                compact_skills[cat] = list(s_list[:7]) if len(s_list) > 7 else list(s_list)
+            condensed.skills = compact_skills
+
+        total_bullets = sum(len(e.highlights or []) for e in condensed.experience)
+        audit_item = AlignmentAuditItem(
+            check="Strict 1-Page Budget",
+            status="PASSED",
+            details=(
+                f"Condensed resume to fit 1 page: {total_bullets} highlights across "
+                f"{len(condensed.experience)} role(s), {len(condensed.projects or [])} project(s)."
+            ),
+        )
+        return condensed, audit_item
+
     def _verify_anti_hallucination(
         self,
         base: ResumeData,
@@ -2275,6 +2802,43 @@ class GeneratorChain:
         Guarantees that no fake employers or degrees pass into the final output.
         """
         audit_items: List[AlignmentAuditItem] = []
+
+        # 0. Verify Title & Seniority Invariance (Prevent Unverified Promotions like Staff/Principal/Lead)
+        truthful_title = self._resolve_truthful_title(base, target_role)
+        title_promoted = self._is_unverified_title_promotion(base, generated.title)
+        if not title_promoted and target_role and self._is_unverified_title_promotion(base, target_role):
+            if (generated.title or "").strip().lower() == target_role.strip().lower():
+                title_promoted = True
+
+        title_fixed_details = []
+        if title_promoted:
+            orig_title = generated.title
+            generated.title = truthful_title
+            title_fixed_details.append(f"reverted headline title '{orig_title}' -> '{truthful_title}'")
+
+        sanitized_summary, summary_modified = self._sanitize_summary_seniority(
+            base, generated.summary or "", truthful_title, target_role=target_role
+        )
+        if summary_modified:
+            generated.summary = sanitized_summary
+            title_fixed_details.append("removed unverified seniority claim from summary")
+
+        if title_fixed_details:
+            audit_items.append(
+                AlignmentAuditItem(
+                    check="Title & Seniority Invariance",
+                    status="WARNING",
+                    details=f"Prevented unverified title promotion ({'; '.join(title_fixed_details)}).",
+                )
+            )
+        else:
+            audit_items.append(
+                AlignmentAuditItem(
+                    check="Title & Seniority Invariance",
+                    status="PASSED",
+                    details=f"Headline title ('{generated.title}') and summary seniority verified against Ground Truth.",
+                )
+            )
 
         def _match_base_company(comp_name: str) -> Optional[ExperienceItem]:
             c_low = comp_name.strip().lower()
@@ -2626,7 +3190,10 @@ class GeneratorChain:
 
         generated.document_type = "cv" if doc_type == "cv" else "resume"
         generated.target_role = target_role or getattr(generated, "target_role", None) or getattr(base, "target_role", None)
-        generated.target_company = company or getattr(generated, "target_company", None) or getattr(base, "target_company", None)
+        resolved_company = company or getattr(generated, "target_company", None) or getattr(base, "target_company", None)
+        if resolved_company and resolved_company.strip().lower() in ("target company", "target organization", "unspecified", "unknown", "n/a"):
+            resolved_company = None
+        generated.target_company = resolved_company
 
         audit_items.append(
             AlignmentAuditItem(

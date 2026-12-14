@@ -26,6 +26,11 @@ export class BaseResumeModalComponent {
   readonly isDragOver = signal<boolean>(false);
 
   readonly expandedExpIndices = signal<Set<number>>(new Set<number>());
+  readonly rephrasingBullets = signal<Set<string>>(new Set<string>());
+  readonly rephraseError = signal<string | null>(null);
+  newCategoryName = '';
+  newSkillInputs: Record<string, string> = {};
+  editingSkill: { category: string; index: number; value: string } | null = null;
   private prevIsOpen = false;
 
   formData: ResumeData = {
@@ -163,6 +168,38 @@ export class BaseResumeModalComponent {
     exp.highlights[targetIdx] = temp;
   }
 
+  isRephrasingBullet(expIndex: number, hIndex: number): boolean {
+    return this.rephrasingBullets().has(`${expIndex}:${hIndex}`);
+  }
+
+  async rephraseHighlight(expIndex: number, hIndex: number): Promise<void> {
+    const exp = this.formData.experience?.[expIndex];
+    const current = (exp?.highlights?.[hIndex] || '').trim();
+    if (!exp || !current) return;
+
+    const key = `${expIndex}:${hIndex}`;
+    const active = new Set(this.rephrasingBullets());
+    if (active.has(key)) return;
+    active.add(key);
+    this.rephrasingBullets.set(active);
+    this.rephraseError.set(null);
+
+    try {
+      const res = await this.resumeService.rephraseBullet(current, exp.role, exp.company);
+      if (res.success && res.rephrased) {
+        exp.highlights[hIndex] = res.rephrased;
+      } else if (res.error) {
+        this.rephraseError.set(res.error);
+      }
+    } catch (err: any) {
+      this.rephraseError.set(err?.message || 'Failed to rephrase bullet point.');
+    } finally {
+      const updated = new Set(this.rephrasingBullets());
+      updated.delete(key);
+      this.rephrasingBullets.set(updated);
+    }
+  }
+
   addProject(): void {
     if (!this.formData.projects) this.formData.projects = [];
     this.formData.projects.unshift({
@@ -199,6 +236,120 @@ export class BaseResumeModalComponent {
 
   get skillCategories(): string[] {
     return Object.keys(this.formData.skills || {});
+  }
+
+  addSkillCategory(): void {
+    const clean = this.newCategoryName.trim();
+    if (!clean) return;
+    if (!this.formData.skills) this.formData.skills = {};
+    if (!Object.prototype.hasOwnProperty.call(this.formData.skills, clean)) {
+      this.formData.skills[clean] = [];
+    }
+    this.newCategoryName = '';
+  }
+
+  removeSkillCategory(category: string): void {
+    if (this.formData.skills && Object.prototype.hasOwnProperty.call(this.formData.skills, category)) {
+      delete this.formData.skills[category];
+      delete this.newSkillInputs[category];
+      if (this.editingSkill?.category === category) {
+        this.editingSkill = null;
+      }
+    }
+  }
+
+  renameSkillCategory(oldName: string, event: Event): void {
+    const input = event.target as HTMLInputElement;
+    const newName = (input.value || '').trim();
+    if (!newName || newName === oldName || !this.formData.skills) {
+      input.value = oldName;
+      return;
+    }
+    if (Object.prototype.hasOwnProperty.call(this.formData.skills, newName)) {
+      input.value = oldName;
+      return;
+    }
+    const rebuilt: Record<string, string[]> = {};
+    for (const [k, v] of Object.entries(this.formData.skills)) {
+      rebuilt[k === oldName ? newName : k] = v;
+    }
+    this.formData.skills = rebuilt;
+    if (this.newSkillInputs[oldName] !== undefined) {
+      this.newSkillInputs[newName] = this.newSkillInputs[oldName];
+      delete this.newSkillInputs[oldName];
+    }
+    if (this.editingSkill?.category === oldName) {
+      this.editingSkill.category = newName;
+    }
+  }
+
+  addSkillToCategory(category: string): void {
+    const raw = (this.newSkillInputs[category] || '').trim();
+    if (!raw) return;
+    if (!this.formData.skills) this.formData.skills = {};
+    if (!this.formData.skills[category]) this.formData.skills[category] = [];
+
+    const existingLow = new Set(this.formData.skills[category].map((s) => s.trim().toLowerCase()));
+    const parts = raw
+      .split(',')
+      .map((s) => s.trim())
+      .filter((s) => s.length > 0);
+
+    for (const part of parts) {
+      if (!existingLow.has(part.toLowerCase())) {
+        this.formData.skills[category].push(part);
+        existingLow.add(part.toLowerCase());
+      }
+    }
+    this.newSkillInputs[category] = '';
+  }
+
+  removeSkillFromCategory(category: string, index: number): void {
+    const list = this.formData.skills?.[category];
+    if (list && index >= 0 && index < list.length) {
+      list.splice(index, 1);
+    }
+    if (this.editingSkill?.category === category && this.editingSkill?.index === index) {
+      this.editingSkill = null;
+    }
+  }
+
+  startEditSkill(category: string, index: number): void {
+    const current = this.formData.skills?.[category]?.[index];
+    if (current !== undefined) {
+      this.editingSkill = { category, index, value: current };
+    }
+  }
+
+  commitEditSkill(): void {
+    if (!this.editingSkill) return;
+    const { category, index, value } = this.editingSkill;
+    const trimmed = value.trim();
+    const list = this.formData.skills?.[category];
+    if (list && index >= 0 && index < list.length) {
+      if (trimmed) {
+        list[index] = trimmed;
+      } else {
+        list.splice(index, 1);
+      }
+    }
+    this.editingSkill = null;
+  }
+
+  cancelEditSkill(): void {
+    this.editingSkill = null;
+  }
+
+  private flushPendingSkills(): void {
+    this.commitEditSkill();
+    for (const cat of this.skillCategories) {
+      if ((this.newSkillInputs[cat] || '').trim()) {
+        this.addSkillToCategory(cat);
+      }
+    }
+    if (this.newCategoryName.trim()) {
+      this.addSkillCategory();
+    }
   }
 
   get rawTextWordCount(): number {
@@ -304,6 +455,7 @@ export class BaseResumeModalComponent {
       if (this.editMode() === 'json') {
         dataToSave = JSON.parse(this.rawJson);
       } else {
+        this.flushPendingSkills();
         dataToSave = this.formData;
       }
       await this.resumeService.saveBaseResume(dataToSave);

@@ -186,29 +186,111 @@
           </div>
 
           <!-- Verified Skills Taxonomy -->
-          <div class="bg-slate-50/70 p-3.5 rounded-xl border border-slate-200 space-y-2">
-            <div class="flex items-center justify-between">
-              <span class="text-xs font-bold text-slate-800 uppercase tracking-wider">Verified Technical Skills Taxonomy</span>
-              <span class="text-[11px] text-slate-500 font-mono">{{ skillCategories.length }} Categories</span>
+          <div class="bg-slate-50/70 p-3.5 rounded-xl border border-slate-200 space-y-2.5">
+            <div class="flex flex-wrap items-center justify-between gap-2">
+              <div class="flex items-center gap-2">
+                <span class="text-xs font-bold text-slate-800 uppercase tracking-wider">Verified Technical Skills Taxonomy</span>
+                <span class="text-[11px] text-slate-500 font-mono bg-slate-200/70 px-2 py-0.5 rounded">{{ skillCategories.length }} Categories</span>
+              </div>
+              <div class="flex items-center gap-1.5">
+                <input
+                  type="text"
+                  class="px-2.5 py-1 text-xs text-slate-900 bg-white border border-slate-300 rounded-lg focus:ring-2 focus:ring-sky-500/20 focus:border-sky-500 outline-none w-44"
+                  placeholder="New category (e.g. backend)..."
+                  [(ngModel)]="newCategoryName"
+                  (keydown.enter)="$event.preventDefault(); addSkillCategory()"
+                />
+                <button
+                  type="button"
+                  class="px-2.5 py-1 text-xs font-bold rounded-lg bg-sky-600 hover:bg-sky-700 disabled:opacity-40 text-white shadow-xs flex items-center gap-1 transition-colors cursor-pointer"
+                  [disabled]="!newCategoryName.trim()"
+                  (click)="addSkillCategory()"
+                >
+                  <span>+</span>
+                  <span>Add Category</span>
+                </button>
+              </div>
             </div>
-            
+
             @if (skillCategories.length > 0) {
-              <div class="space-y-2 pt-1">
+              <div class="space-y-2.5 pt-1">
                 @for (cat of skillCategories; track cat) {
-                  <div class="bg-white p-2.5 rounded-lg border border-slate-200">
-                    <div class="text-xs font-bold text-sky-800 mb-1.5">{{ cat }}</div>
-                    <div class="flex flex-wrap gap-1.5">
-                      @for (skill of formData.skills[cat]; track skill) {
-                        <span class="px-2 py-0.5 text-[11px] font-medium bg-slate-100 hover:bg-sky-50 text-slate-700 rounded-md border border-slate-200 transition-colors">
-                          {{ skill }}
-                        </span>
+                  <div class="bg-white p-3 rounded-lg border border-slate-200 space-y-2">
+                    <div class="flex items-center justify-between gap-2">
+                      <input
+                        type="text"
+                        class="text-xs font-bold text-sky-800 bg-slate-50 hover:bg-slate-100 focus:bg-white border border-transparent focus:border-sky-400 rounded px-2 py-0.5 outline-none flex-1"
+                        [value]="cat"
+                        (blur)="renameSkillCategory(cat, $event)"
+                        (keydown.enter)="$any($event.target).blur()"
+                        title="Rename skill category"
+                      />
+                      <button
+                        type="button"
+                        class="p-1 text-red-400 hover:text-red-700 hover:bg-red-50 rounded transition-colors text-xs cursor-pointer"
+                        (click)="removeSkillCategory(cat)"
+                        title="Delete skill category"
+                      >
+                        🗑️
+                      </button>
+                    </div>
+
+                    <div class="flex flex-wrap gap-1.5 items-center">
+                      @for (skill of formData.skills[cat]; track trackByIndex($index); let sIdx = $index) {
+                        @if (editingSkill?.category === cat && editingSkill?.index === sIdx) {
+                          <input
+                            type="text"
+                            class="px-2 py-0.5 text-[11px] font-medium bg-white text-slate-900 rounded-md border border-sky-500 outline-none w-32"
+                            [(ngModel)]="editingSkill!.value"
+                            (blur)="commitEditSkill()"
+                            (keydown.enter)="$event.preventDefault(); commitEditSkill()"
+                            (keydown.escape)="cancelEditSkill()"
+                            autofocus
+                          />
+                        } @else {
+                          <span class="inline-flex items-center gap-1 pl-2 pr-1 py-0.5 text-[11px] font-medium bg-slate-100 hover:bg-sky-50 text-slate-700 rounded-md border border-slate-200 transition-colors group">
+                            <span
+                              class="cursor-pointer hover:text-sky-700"
+                              (click)="startEditSkill(cat, sIdx)"
+                              title="Click to edit skill"
+                            >
+                              {{ skill }}
+                            </span>
+                            <button
+                              type="button"
+                              class="text-slate-400 hover:text-red-600 px-0.5 rounded leading-none cursor-pointer"
+                              (click)="removeSkillFromCategory(cat, sIdx)"
+                              title="Remove skill"
+                            >
+                              ×
+                            </button>
+                          </span>
+                        }
                       }
+                    </div>
+
+                    <div class="flex items-center gap-1.5 pt-1">
+                      <input
+                        type="text"
+                        class="flex-1 px-2.5 py-1 text-[11px] text-slate-900 bg-slate-50 border border-slate-200 rounded-md focus:bg-white focus:ring-2 focus:ring-sky-500/20 focus:border-sky-500 outline-none"
+                        placeholder="Add skill(s) comma-separated (e.g. Next.js, Node.js, PostgreSQL)..."
+                        [(ngModel)]="newSkillInputs[cat]"
+                        (keydown.enter)="$event.preventDefault(); addSkillToCategory(cat)"
+                      />
+                      <button
+                        type="button"
+                        class="px-2.5 py-1 text-[11px] font-semibold rounded-md bg-slate-100 hover:bg-sky-100 text-sky-700 border border-slate-200 disabled:opacity-40 transition-colors cursor-pointer"
+                        [disabled]="!newSkillInputs[cat]?.trim()"
+                        (click)="addSkillToCategory(cat)"
+                      >
+                        + Add
+                      </button>
                     </div>
                   </div>
                 }
               </div>
             } @else {
-              <div class="text-xs text-slate-400 italic py-2">No skills categories loaded. Upload a resume file to extract skills.</div>
+              <div class="text-xs text-slate-400 italic py-2">No skills categories loaded. Add a category above or upload a resume file to extract skills.</div>
             }
           </div>
 
@@ -389,6 +471,12 @@
                           </button>
                         </div>
 
+                        @if (rephraseError()) {
+                          <div class="text-[11px] text-red-600 bg-red-50 border border-red-200 rounded-md px-2.5 py-1.5">
+                            {{ rephraseError() }}
+                          </div>
+                        }
+
                         <div class="space-y-2">
                           @for (h of exp.highlights; track trackByIndex($index); let hIdx = $index) {
                             <div class="flex items-start gap-1.5 group">
@@ -400,8 +488,24 @@
                                 class="flex-1 p-2 text-xs text-slate-900 bg-slate-50 border border-slate-200 rounded-lg focus:ring-2 focus:ring-sky-500/20 focus:border-sky-500 outline-none resize-y leading-relaxed"
                                 placeholder="Describe key quantified impact, technical architecture, or delivery metric..."
                                 [(ngModel)]="exp.highlights[hIdx]"
+                                [disabled]="isRephrasingBullet(expIdx, hIdx)"
                               ></textarea>
                               <div class="flex flex-col gap-0.5 shrink-0 pt-0.5">
+                                <button
+                                  type="button"
+                                  class="p-1 text-indigo-600 hover:text-indigo-800 hover:bg-indigo-50 disabled:opacity-30 disabled:cursor-not-allowed rounded transition-colors flex items-center justify-center cursor-pointer"
+                                  [disabled]="!exp.highlights[hIdx]?.trim() || isRephrasingBullet(expIdx, hIdx)"
+                                  (click)="rephraseHighlight(expIdx, hIdx)"
+                                  title="AI Rephrase: Polish this bullet point to sound executive & professional"
+                                >
+                                  @if (isRephrasingBullet(expIdx, hIdx)) {
+                                    <span class="w-3.5 h-3.5 border-2 border-indigo-200 border-t-indigo-600 rounded-full animate-spin"></span>
+                                  } @else {
+                                    <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+                                      <path d="M9.813 15.904L9 18.75l-.813-2.846a4.5 4.5 0 00-3.09-3.09L2.25 12l2.846-.813a4.5 4.5 0 003.09-3.09L9 5.25l.813 2.846a4.5 4.5 0 003.09 3.09L15.75 12l-2.846.813a4.5 4.5 0 00-3.09 3.09zM18.259 8.715L18 9.75l-.259-1.035a3.375 3.375 0 00-2.455-2.456L14.25 6l1.036-.259a3.375 3.375 0 002.455-2.456L18 2.25l.259 1.035a3.375 3.375 0 002.456 2.456L21.75 6l-1.035.259a3.375 3.375 0 00-2.456 2.456zM16.894 20.567L16.5 21.75l-.394-1.183a2.25 2.25 0 00-1.423-1.423L13.5 18.75l1.183-.394a2.25 2.25 0 001.423-1.423l.394-1.183.394 1.183a2.25 2.25 0 001.423 1.423l1.183.394-1.183.394a2.25 2.25 0 00-1.423 1.423z" />
+                                    </svg>
+                                  }
+                                </button>
                                 <button
                                   type="button"
                                   class="p-1 text-slate-400 hover:text-slate-700 disabled:opacity-20 text-[10px] rounded hover:bg-slate-100"

@@ -9,6 +9,8 @@ public struct OnDeviceModelsView: View {
     public init() {}
 
     public var body: some View {
+        let gpuInfo = MLXEngine.getGPUDeviceInfo()
+
         NavigationStack {
             List {
                 Section(header: Text("Device Hardware & Privacy")) {
@@ -29,7 +31,7 @@ public struct OnDeviceModelsView: View {
                     HStack {
                         Image(systemName: "memorychip")
                             .foregroundColor(.blue)
-                        Text("Available System Memory:")
+                        Text("Safe App Memory Headroom:")
                         Spacer()
                         Text("~\(manager.getAvailableDeviceMemoryMB()) MB")
                             .font(.subheadline)
@@ -39,17 +41,18 @@ public struct OnDeviceModelsView: View {
                     HStack {
                         Image(systemName: "bolt.fill")
                             .foregroundColor(.yellow)
-                        Text("Hardware Acceleration:")
+                        Text("Compute Backend:")
                         Spacer()
-                        Text("Apple Metal GPU")
-                            .font(.subheadline)
+                        Text(gpuInfo.architecture)
+                            .font(.caption)
                             .fontWeight(.bold)
+                            .multilineTextAlignment(.trailing)
                     }
                 }
 
                 Section(header: Text("On-Device AI Playground")) {
                     VStack(alignment: .leading, spacing: 8) {
-                        Text("Test on-device neural synthesis directly on your iPhone:")
+                        Text("Run a full off-main-thread pipeline check:")
                             .font(.caption)
                             .foregroundColor(.secondary)
 
@@ -60,7 +63,7 @@ public struct OnDeviceModelsView: View {
                                     ProgressView()
                                         .progressViewStyle(CircularProgressViewStyle(tint: .white))
                                         .padding(.trailing, 4)
-                                    Text("Synthesizing on Metal GPU...")
+                                    Text("Running Pipeline...")
                                 } else {
                                     Image(systemName: "sparkles")
                                     Text("Run Test Neural Inference")
@@ -98,7 +101,7 @@ public struct OnDeviceModelsView: View {
 
                 Section(
                     header: Text("On-Device SLM Catalog"),
-                    footer: Text("Small Language Models (SLMs) quantized to 4-bit (GGUF) run directly on Apple Silicon without cloud dependencies.")
+                    footer: Text("Small Language Models quantized to 4-bit (GGUF) run locally on physical iPhone. Low-memory devices automatically fall back to the verified heuristic engine instead of crashing.")
                 ) {
                     ForEach(LocalModelRegistry.availableModels) { model in
                         VStack(alignment: .leading, spacing: 8) {
@@ -162,6 +165,12 @@ public struct OnDeviceModelsView: View {
                                 }
                             }
 
+                            if let err = manager.downloadErrors[model.id] {
+                                Text(err)
+                                    .font(.caption2)
+                                    .foregroundColor(.red)
+                            }
+
                             Text(model.recommendedFor)
                                 .font(.caption)
                                 .foregroundColor(.secondary)
@@ -192,19 +201,21 @@ public struct OnDeviceModelsView: View {
         self.testInferenceStatus = ""
         self.testInferenceResult = ""
 
-        Task {
-            let dummyResume = ProfileStore.shared.currentProfile
+        let dummyResume = ProfileStore.shared.currentProfile
+        Task.detached(priority: .userInitiated) {
             let (aligned, audit, _, milestones) = await LocalSLMInference.runAlignmentPipeline(
                 base: dummyResume,
                 targetRole: "Lead UI Engineer",
                 company: "Thermo Fisher Scientific",
-                keywords: ["TypeScript", "Angular", "React", "eCharts", "Architecture", "Microfrontends"],
-                documentType: "resume"
+                keywords: ["TypeScript", "Angular", "React", "Highcharts", "Architecture"],
+                documentType: "resume",
+                strictOnePage: true
             )
 
             await MainActor.run {
                 self.testInferenceResult = aligned.summary
-                self.testInferenceStatus = "100% Dynamic Alignment Complete (Matched: \(audit.directMatches.prefix(4).joined(separator: ", ")))"
+                let lastTitle = milestones.last?.title ?? "Alignment Complete"
+                self.testInferenceStatus = "\(lastTitle) (Matched: \(audit.directMatches.prefix(4).joined(separator: ", ")))"
                 self.isTestingInference = false
             }
         }

@@ -40,16 +40,15 @@ public enum HeuristicResumeAligner {
             }
         }
 
-        if !years.isEmpty {
-            let minY = years.min()!
+        if let minY = years.min(), let maxFound = years.max() {
             let currentYear = Calendar.current.component(.year, from: Date())
-            let maxY = hasPresent ? currentYear : years.max()!
+            let maxY = hasPresent ? max(currentYear, maxFound) : maxFound
             let diff = maxY - minY
             if diff >= 1 {
                 return "\(diff)+ years"
             }
         }
-        return "8+ years"
+        return "7+ years"
     }
 
     // MARK: - 2. Recent Companies Extraction
@@ -264,15 +263,15 @@ public enum HeuristicResumeAligner {
                 }
             }
 
-            // 11. Data Visualization, Dashboards & Charting (Highcharts / eCharts)
-            let hasVizReq = ["echarts", "highcharts", "data visualization", "dashboards", "charts", "graphs", "interactive charts", "visualizations"].contains(where: {
-                directMatchesLow.contains($0) || audit.transferableSkills.contains(where: { $0.lowercased().contains($0) })
+            // 11. Data Visualization, Dashboards & Charting (Keep strictly factual to Highcharts)
+            let hasVizReq = ["echarts", "highcharts", "data visualization", "dashboards", "charts", "graphs", "interactive charts", "visualizations"].contains(where: { kw in
+                directMatchesLow.contains(kw) || audit.transferableSkills.contains(where: { $0.lowercased().contains(kw) })
             })
             if hasVizReq {
                 if ["highcharts", "visualization", "widgets"].contains(where: { hLow.contains($0) }) {
                     cleanH = cleanH.replacingOccurrences(
                         of: "(?i)(?:creating|created|built) (?:reusable )?visualization widgets (?:using )?highcharts",
-                        with: "Architected reusable, interactive data visualization widgets and telemetry dashboards using Highcharts (eCharts-compatible paradigms), rendering complex enterprise datasets with responsive cross-browser performance",
+                        with: "Architected reusable, interactive data visualization widgets and telemetry dashboards using Highcharts, rendering complex enterprise datasets with responsive cross-browser performance",
                         options: .regularExpression
                     )
                 }
@@ -379,73 +378,81 @@ public enum HeuristicResumeAligner {
         return p1
     }
 
-    // MARK: - 8. Primary Alignment Method (Faithful to generator_chain.py)
+    // MARK: - 8. Primary Alignment Method (Truth-Grounded, No Title Promotion)
     public static func align(
         base: ResumeData,
         audit: CompetencyAuditReport,
         targetRole: String,
         company: String? = nil,
-        documentType: String = "resume"
+        documentType: String = "resume",
+        strictOnePage: Bool = false
     ) -> ResumeData {
-        let formattedRole = JobTitleFormatter.format(targetRole)
-        let compDisplay = company?.trimmingCharacters(in: .whitespacesAndNewlines)
+        let formattedTargetRole = JobTitleFormatter.format(targetRole)
+        let verifiedBaseTitle = JobTitleFormatter.format(base.title)
+        let cleanComp = company?.trimmingCharacters(in: .whitespacesAndNewlines)
+        let hasComp = (cleanComp?.isEmpty == false)
         let yearsExp = extractExperienceYears(base: base)
         let matchedKws = Set(audit.directMatches.map { $0.lowercased() })
 
         let hasLead = ["lead", "architect", "staff", "principal"].contains(where: { targetRole.lowercased().contains($0) })
         let hasViz = ["echarts", "highcharts", "data visualization", "dashboards", "charts", "graphs", "interactive charts"].contains(where: { matchedKws.contains($0) })
+        let baseHasViz = (base.experience.flatMap { $0.highlights }.joined(separator: " ") + " " + base.summary).lowercased().contains("highcharts")
 
         let leadershipPhrase = hasLead ? " and technical leadership" : ""
-        let vizPhrase = hasViz ? " and interactive data visualization dashboards" : ""
-        let companyPhrase = (compDisplay != nil && !compDisplay!.isEmpty) ? " for \(compDisplay!)" : ""
+        let vizPhrase = (hasViz && baseHasViz) ? " and interactive data visualization dashboards" : ""
+        let companyPhrase = hasComp ? " targeting \(cleanComp ?? "")'s engineering ecosystem" : ""
 
         let topMatches = audit.directMatches.isEmpty ? "Scalable Architecture and Engineering Excellence" : audit.directMatches.prefix(4).joined(separator: ", ")
         let achievements = extractCandidateAchievements(base: base, audit: audit, maxItems: 2)
         let achievePhrase = achievements.isEmpty ? "" : " Proven track record: \(achievements.joined(separator: "; "))."
         let collabScope = getCandidateCollaborationScope(base: base)
 
-        let isDutch = ["netherlands", "dutch", "utrecht", "amsterdam", "groningen", "den haag", "the hague", "duo", "dienst uitvoering onderwijs", "nederland", "rijksoverheid"].contains(where: {
-            (compDisplay?.lowercased().contains($0) == true) || audit.directMatches.contains(where: { $0.lowercased().contains($0) })
+        let isDutch = ["netherlands", "dutch", "utrecht", "amsterdam", "groningen", "den haag", "the hague", "duo", "dienst uitvoering onderwijs", "nederland", "rijksoverheid"].contains(where: { term in
+            (cleanComp?.lowercased().contains(term) == true) || audit.directMatches.contains(where: { $0.lowercased().contains(term) })
         })
 
+        // Always anchor summary in candidate's VERIFIED title — never promote to unverified Staff/Principal/Full-Stack
         let tailoredSummary: String
         if isDutch {
-            tailoredSummary = "Accomplished \(formattedRole) with \(yearsExp) of proven track record designing scalable, maintainable enterprise web applications and modernizing complex codebases. Deep specialization in modern Angular, clean component structure, and state management. Proven experience collaborating across European distributed teams (including Netherlands enterprise partner Maistering B.V.), adept at bridging legacy code with modern Angular standards\(companyPhrase)."
+            tailoredSummary = "Accomplished \(verifiedBaseTitle) with \(yearsExp) of proven track record designing scalable, maintainable enterprise web applications and modernizing complex codebases, aligned for \(formattedTargetRole) initiatives. Deep specialization in modern Angular, clean component structure, and state management. Proven experience collaborating across European distributed teams (including Netherlands enterprise partner Maistering B.V.)\(companyPhrase)."
         } else if documentType == "cv" {
-            let companyTarget = (compDisplay != nil && !compDisplay!.isEmpty) ? " targeting \(compDisplay!)'s ecosystem" : ""
-            tailoredSummary = "Distinguished \(formattedRole) with \(yearsExp) of engineering leadership designing high-performance, reliable, and accessible enterprise software platforms\(leadershipPhrase)\(vizPhrase)\(companyTarget). Deep technical mastery across \(topMatches).\(achievePhrase) Substantial experience collaborating with \(collabScope). Adept at technical governance, cross-functional mentoring, and executing production-grade architecture."
+            tailoredSummary = "Accomplished \(verifiedBaseTitle) with \(yearsExp) of engineering experience designing high-performance, reliable, and accessible enterprise software platforms\(leadershipPhrase)\(vizPhrase), aligned for \(formattedTargetRole) initiatives\(companyPhrase). Deep technical mastery across \(topMatches).\(achievePhrase) Substantial experience collaborating with \(collabScope)."
         } else {
-            tailoredSummary = "Accomplished \(formattedRole) with \(yearsExp) of proven track record designing and architecting high-scale enterprise applications\(leadershipPhrase)\(vizPhrase). Deep specialization in \(topMatches).\(achievePhrase) Adept at technical governance, driving system architecture, and delivering high-performance user experiences\(companyPhrase)."
+            tailoredSummary = "Accomplished \(verifiedBaseTitle) with \(yearsExp) of proven track record designing and architecting high-scale enterprise applications\(leadershipPhrase)\(vizPhrase), aligned for \(formattedTargetRole) initiatives\(companyPhrase). Deep specialization in \(topMatches).\(achievePhrase)"
         }
 
-        // Dynamic Tagline
+        // Dynamic Tagline grounded strictly in verified capabilities (no unverified title promotion or synthetic eCharts)
         var tagParts: [String] = []
-        if hasLead {
-            tagParts.append("\(formattedRole) Architecture")
-        } else {
-            tagParts.append("Enterprise Architecture")
+        if hasViz && baseHasViz {
+            tagParts.append("Data Visualization (Highcharts)")
         }
-
         if matchedKws.contains(where: { $0.contains("angular") }) && matchedKws.contains(where: { $0.contains("react") }) {
-            tagParts.append("Angular & Component Architecture")
+            tagParts.append("React & TypeScript Architecture")
         } else if matchedKws.contains(where: { $0.contains("angular") }) {
-            tagParts.append("Angular & Modern Web Systems")
-        }
-
-        if hasViz {
-            tagParts.append("Data Visualization (Highcharts/eCharts)")
+            tagParts.append("Angular & Modern Web Architecture")
+        } else if matchedKws.contains(where: { $0.contains("react") }) {
+            tagParts.append("React & TypeScript Architecture")
         }
         if matchedKws.contains(where: { $0.contains("nx") || $0.contains("monorepo") }) {
             tagParts.append("Nx Monorepos")
         }
-        let tagline = tagParts.count >= 2 ? tagParts.joined(separator: " • ") : "\(formattedRole) • Scalable UI & Architecture"
+        let tagline: String
+        if tagParts.count >= 2 {
+            tagline = tagParts.joined(separator: " • ")
+        } else if let firstTag = tagParts.first {
+            tagline = "\(verifiedBaseTitle) • \(firstTag)"
+        } else {
+            tagline = base.tagline?.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty == false
+                ? base.tagline!
+                : "\(verifiedBaseTitle) • Scalable Web Platforms"
+        }
 
         // Tailor Highlights for all employers
         var tailoredExperiences: [ExperienceItem] = []
         for exp in base.experience {
             var expCopy = exp
-            expCopy.highlights = tailorExperienceHighlights(exp: exp, audit: audit, targetRole: targetRole, base: base)
-            if documentType == "cv" && (expCopy.scope == nil || expCopy.scope!.isEmpty) {
+            expCopy.highlights = tailorExperienceHighlights(exp: exp, audit: audit, targetRole: formattedTargetRole, base: base)
+            if documentType == "cv" && (expCopy.scope == nil || expCopy.scope?.isEmpty == true) {
                 let firstHl = expCopy.highlights.first ?? "delivering enterprise software solutions"
                 let cleanHl = firstHl.lowercased()
                 expCopy.scope = "\(expCopy.role) at \(expCopy.company), responsible for \(cleanHl) and engineering governance across distributed teams."
@@ -455,9 +462,9 @@ public enum HeuristicResumeAligner {
 
         // Skills Reorganization & Inherent Fundamentals
         var newSkills: [String: [String]] = [:]
-        if hasViz {
+        if hasViz && baseHasViz {
             newSkills["Data Visualization & Dashboards"] = [
-                "Highcharts (eCharts-Compatible)",
+                "Highcharts & Data Visualization",
                 "Interactive Dashboards & Telemetry",
                 "Complex Dataset Rendering",
                 "Reusable Chart Widgets"
@@ -537,20 +544,194 @@ public enum HeuristicResumeAligner {
         }
 
         var result = base
-        result.title = formattedRole
+        // Preserve verified ground-truth candidate title (never promote title)
+        result.title = verifiedBaseTitle
         result.tagline = tagline
         result.summary = tailoredSummary
-        result.targetRole = formattedRole
-        result.targetCompany = compDisplay
+        result.targetRole = formattedTargetRole
+        result.targetCompany = cleanComp
         result.documentType = documentType
         result.experience = tailoredExperiences
         result.skills = newSkills
 
         if documentType == "cv" {
-            result.whyCompany = composeWhyCompany(company: compDisplay, targetRole: targetRole, base: base)
-            result.whyFit = composeWhyFit(company: compDisplay, targetRole: targetRole, base: base, audit: audit)
+            result.whyCompany = composeWhyCompany(company: cleanComp, targetRole: formattedTargetRole, base: base)
+            result.whyFit = composeWhyFit(company: cleanComp, targetRole: formattedTargetRole, base: base, audit: audit)
+        } else if strictOnePage {
+            result = condenseForOnePage(result, audit: audit, keywords: audit.directMatches)
         }
 
         return result
+    }
+
+    // MARK: - 9. Strict 1-Page Condensation & Clause-Safe Trimming
+    public static func compactBulletText(_ text: String, maxChars: Int = 180) -> String {
+        let collapsed = text.replacingOccurrences(of: "\\s+", with: " ", options: .regularExpression)
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !collapsed.isEmpty else { return collapsed }
+        if collapsed.count <= maxChars {
+            return (collapsed.hasSuffix(".") || collapsed.hasSuffix("!") || collapsed.hasSuffix("?")) ? collapsed : "\(collapsed)."
+        }
+
+        var working = collapsed
+        let trailingPattern = ",\\s+(?:enabling|ensuring|improving|supporting|increasing|decreasing|reducing|lowering|accelerating|emphasizing|adopting|streamlining|automating|rendering|delivering|maintaining|investigating|while\\s+\\w+|and\\s+(?:supporting|improving|reducing|enabling|ensuring|accelerating))\\b[^.]*\\.?$"
+        if let regex = try? NSRegularExpression(pattern: trailingPattern, options: [.caseInsensitive]) {
+            for _ in 0..<2 {
+                let range = NSRange(working.startIndex..., in: working)
+                let trimmed = regex.stringByReplacingMatches(in: working, options: [], range: range, withTemplate: "")
+                    .trimmingCharacters(in: CharacterSet(charactersIn: " ,;—–-"))
+                if trimmed.count >= 45 && trimmed != working {
+                    working = trimmed
+                    if working.count <= maxChars {
+                        return (working.hasSuffix(".") || working.hasSuffix("!") || working.hasSuffix("?")) ? working : "\(working)."
+                    }
+                } else {
+                    break
+                }
+            }
+        }
+
+        if let parenRegex = try? NSRegularExpression(pattern: "\\s*\\([^)]{3,45}\\)") {
+            let range = NSRange(working.startIndex..., in: working)
+            let noParens = parenRegex.stringByReplacingMatches(in: working, options: [], range: range, withTemplate: "")
+                .trimmingCharacters(in: CharacterSet(charactersIn: " ,;—–-"))
+            if noParens.count >= 45 && noParens.count < working.count {
+                working = noParens
+                if working.count <= maxChars {
+                    return (working.hasSuffix(".") || working.hasSuffix("!") || working.hasSuffix("?")) ? working : "\(working)."
+                }
+            }
+        }
+
+        let danglingEndWords: Set<String> = [
+            "by", "to", "for", "of", "with", "from", "into", "onto", "at", "in", "on", "as",
+            "and", "or", "the", "a", "an", "more", "most", "very", "stable", "frequent", "via", "using"
+        ]
+        for sep in ["; ", ", "] {
+            let prefixLimit = working.index(working.startIndex, offsetBy: min(maxChars, working.count))
+            var searchRange = working.startIndex..<prefixLimit
+            while let range = working.range(of: sep, options: .backwards, range: searchRange) {
+                let cand = String(working[..<range.lowerBound]).trimmingCharacters(in: CharacterSet(charactersIn: " ,;—–-"))
+                let lastWord = cand.split(separator: " ").last.map { String($0).lowercased().trimmingCharacters(in: .punctuationCharacters) } ?? ""
+                if cand.count >= 45 && !danglingEndWords.contains(lastWord) {
+                    return (cand.hasSuffix(".") || cand.hasSuffix("!") || cand.hasSuffix("?")) ? cand : "\(cand)."
+                }
+                if range.lowerBound <= working.startIndex { break }
+                searchRange = working.startIndex..<range.lowerBound
+            }
+        }
+
+        if working.count <= maxChars + 25 {
+            return (working.hasSuffix(".") || working.hasSuffix("!") || working.hasSuffix("?")) ? working : "\(working)."
+        }
+
+        let cutIdx = working.index(working.startIndex, offsetBy: max(1, maxChars - 1))
+        var words = String(working[..<cutIdx]).split(separator: " ").map(String.init)
+        if words.count > 1 {
+            words.removeLast()
+        }
+        while words.count > 6, let last = words.last,
+              danglingEndWords.contains(last.lowercased().trimmingCharacters(in: .punctuationCharacters)) {
+            words.removeLast()
+        }
+        let result = words.joined(separator: " ").trimmingCharacters(in: CharacterSet(charactersIn: " ,;—–-:"))
+        let safeOut = result.isEmpty ? String(working[..<cutIdx]) : result
+        return (safeOut.hasSuffix(".") || safeOut.hasSuffix("!") || safeOut.hasSuffix("?")) ? safeOut : "\(safeOut)."
+    }
+
+    public static func condenseForOnePage(
+        _ resume: ResumeData,
+        audit: CompetencyAuditReport,
+        keywords: [String]
+    ) -> ResumeData {
+        var condensed = resume
+        let matchedTerms = (audit.directMatches + keywords).map { $0.lowercased() }
+
+        func bulletPriority(_ bullet: String) -> Int {
+            let low = bullet.lowercased()
+            var score = matchedTerms.reduce(0) { $0 + (!$1.isEmpty && low.contains($1) ? 3 : 0) }
+            if bullet.contains("%") || bullet.contains("5+") || bullet.contains("x") {
+                score += 4
+            }
+            return score
+        }
+
+        let cleanSummary = condensed.summary.replacingOccurrences(of: "\\s+", with: " ", options: .regularExpression)
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+        if cleanSummary.count > 480 {
+            let sentences = cleanSummary.components(separatedBy: ". ").map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }.filter { !$0.isEmpty }
+            var picked: [String] = []
+            for s in sentences {
+                let candidate = (picked + [s]).joined(separator: ". ")
+                if candidate.count <= 475 || picked.isEmpty {
+                    picked.append(s)
+                } else {
+                    break
+                }
+            }
+            let joined = picked.joined(separator: ". ")
+            condensed.summary = joined.count > 480 ? compactBulletText(joined, maxChars: 480) : (joined.hasSuffix(".") ? joined : "\(joined).")
+        }
+
+        if condensed.projects.count > 2 {
+            condensed.projects = Array(condensed.projects.prefix(2))
+        }
+
+        let hasProjects = !condensed.projects.isEmpty
+        let numRoles = condensed.experience.count
+        let budgets: [Int]
+        if hasProjects {
+            budgets = numRoles >= 3 ? [5, 3] + Array(repeating: 2, count: numRoles - 2) : (numRoles == 2 ? [6, 4] : [7])
+        } else {
+            budgets = numRoles >= 3 ? [7, 4] + Array(repeating: 3, count: numRoles - 2) : (numRoles == 2 ? [8, 5] : [10])
+        }
+
+        for idx in condensed.experience.indices {
+            let budget = idx < budgets.count ? budgets[idx] : 3
+            let orig = condensed.experience[idx].highlights.map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }.filter { !$0.isEmpty }
+            guard !orig.isEmpty else { continue }
+            let ranked = orig.enumerated().sorted { a, b in
+                let pa = bulletPriority(a.element)
+                let pb = bulletPriority(b.element)
+                if pa != pb { return pa > pb }
+                return a.offset < b.offset
+            }
+            let picked = ranked.prefix(budget).sorted { $0.offset < $1.offset }
+            condensed.experience[idx].highlights = picked.map { compactBulletText($0.element, maxChars: 180) }
+        }
+
+        return condensed
+    }
+
+    public static func polishBulletDeterministically(_ raw: String) -> String {
+        var text = raw.replacingOccurrences(of: "\\s+", with: " ", options: .regularExpression)
+            .trimmingCharacters(in: CharacterSet(charactersIn: "-• \t\n"))
+        guard !text.isEmpty else { return raw }
+
+        let upgrades: [(String, String)] = [
+            ("^(?:creating|created|making|made)\\s+", "Architected "),
+            ("^(?:working on|worked on)\\s+", "Engineered "),
+            ("^(?:helping|helped)\\s+(?:with\\s+)?", "Spearheaded "),
+            ("^(?:responsible for)\\s+", "Owned end-to-end delivery of "),
+            ("^(?:doing|did)\\s+", "Executed "),
+            ("^(?:using|used)\\s+", "Leveraged ")
+        ]
+        for (pat, rep) in upgrades {
+            if let rx = try? NSRegularExpression(pattern: pat, options: .caseInsensitive) {
+                let r = NSRange(text.startIndex..., in: text)
+                let next = rx.stringByReplacingMatches(in: text, options: [], range: r, withTemplate: rep)
+                if next != text {
+                    text = next
+                    break
+                }
+            }
+        }
+        if let first = text.first {
+            text = first.uppercased() + text.dropFirst()
+        }
+        if !text.hasSuffix(".") && !text.hasSuffix("!") {
+            text += "."
+        }
+        return text
     }
 }
