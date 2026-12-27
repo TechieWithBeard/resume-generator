@@ -103,32 +103,32 @@ The built-in audit engine ([backend/app/services/resume_score_checker.py](backen
 |                                                     |                                         |
 |  EXPERIENCE                                         |  SUMMARY                                |
 |  ----------                                         |  -------                                |
-|  Senior Frontend Engineer                           |  Senior Frontend Developer • Enterprise |
-|  Parnasoft Technologies                             |  Architecture • Angular, Performance... |
-|  📅 03/2025 - Present  📍 India                     |  Accomplished Senior Frontend Developer |
-|  • Client: AVEVA - India                            |  with 7+ years of proven track record...|
+|  Senior Frontend Engineer                           |  Senior Frontend Engineer • Enterprise  |
+|  CloudForge Systems                                 |  Architecture • Angular, React & Type... |
+|  📅 03/2025 - Present  📍 San Francisco, CA         |  Accomplished Senior Frontend Engineer  |
+|  • Client: Meridian Industrial                     |  with 7+ years of proven track record...|
 |  • Spearheaded enterprise Angular migration from... |                                         |
 |  • Architected & restructured enterprise Nx monorepo|  TRAINING / COURSES                     |
 |  • Engineered modular shared UI component library...|  ------------------                     |
-|  • Established multi-tier testing strategy (85%+)...|  Developing Solutions for Microsoft     |
-|  • Standardized modular frontend architecture (40%).|  Azure (AZ-204) - Microsoft             |
+|  • Established multi-tier testing strategy (85%+)...|  Enterprise Cloud Architecture          |
+|  • Standardized modular frontend architecture (40%).|  Cloud Native Institute                 |
 |  • Partnered across 3+ distributed squads (99.9%)...|                                         |
 |  • Accelerated sprint delivery velocity by 25%...   |  SKILLS                                 |
 |                                                     |  ------                                 |
 |  Frontend Specialist                                |  [ Angular ] [ TypeScript ] [ Signals ] |
-|  ACI Logistix                                       |  [ Nx ] [ JavaScript ] [ HTML ] [ CSS ] |
-|  📅 03/2022 - 03/2025  📍 India                     |  [ SCSS ] [ Design Systems ] [ NgRx ]   |
-|  • Spearheaded incremental migration (v14+)...      |  [ Jasmine ] [ Karma ] [ Cypress ]...   |
+|  MetroGrid Logistics                                |  [ Nx ] [ React ] [ HTML ] [ CSS ]      |
+|  📅 03/2022 - 03/2025  📍 Austin, TX               |  [ SCSS ] [ Design Systems ] [ NgRx ]   |
+|  • Spearheaded incremental migration (v14+)...      |  [ Playwright ] [ Cypress ] [ Jest ]... |
 |  • Architected centralized NgRx store (35% drop)... |                                         |
 |  • Published 10+ internal npm libraries (15 hrs)... |  CERTIFICATIONS                         |
 |  • Engineered cross-platform apps (15k users)...    |  --------------                         |
 |  • Automated logistics validation workflows (20 hrs)|  Enterprise Architecture Masterclass    |
-|                                                     |  Angular Architects (2024)              |
+|                                                     |  Frontend Guild (2024)                  |
 |  KEY PROJECTS & ARCHITECTURE                        |                                         |
 |  ---------------------------                        |  EDUCATION                              |
 |  Enterprise Angular Modernization & Signals         |  ---------                              |
 |  Angular 20, Signals, TypeScript, RxJS              |  Master of Computer Applications        |
-|  📅 2025                                            |  Manipal Academy of Higher Education    |
+|  📅 2025                                            |  Pacific State University               |
 |  • Led large-scale migration to Angular 20...       |  📅 2016 – 2018                         |
 +-----------------------------------------------------------------------------------------------+
 ```
