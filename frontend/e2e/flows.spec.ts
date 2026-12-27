@@ -30,34 +30,31 @@ test.describe('Resume Architect - End-to-End User Flows', () => {
     await expect(previewIframe.getByText(/(Alex Mercer|Vishnu Thankappan)/)).toBeVisible();
   });
 
-  test('Flow 2: Ground Truth Modal - Inspect, Tab Navigation, and Save', async ({ page }) => {
-    // Open Ground Truth modal via header button
-    await page.locator('header button').filter({ hasText: 'Source of Truth' }).click();
+  test('Flow 2: Ground Truth Page - Inspect, Tab Navigation, and Back Navigation', async ({ page }) => {
+    // Navigate to dedicated Source of Truth page via header button
+    await page.locator('header [data-testid="source-of-truth-nav-btn"]').click();
 
-    // Verify modal is displayed
-    const modal = page.locator('app-base-resume-modal app-modal');
-    await expect(modal).toBeVisible();
-    await expect(modal.getByText('Candidate Ground Truth (Source of Truth)')).toBeVisible();
-    await expect(modal.getByText('Ground Truth Invariant:')).toBeVisible();
+    const sotPage = page.locator('app-source-of-truth-page');
+    await expect(sotPage).toBeVisible();
+    await expect(sotPage.getByText('Candidate Ground Truth (Source of Truth)')).toBeVisible();
 
-    // Verify form fields
-    const nameInput = modal.locator('input[type="text"]').first();
+    // Verify candidate name input
+    const nameInput = sotPage.locator('input[type="text"]').first();
     await expect(nameInput).toHaveValue(/(Alex Mercer|Vishnu Thankappan)/);
 
-    // Test tab navigation: Structured Profile -> Raw Knowledge Base -> JSON Schema
-    await modal.getByRole('button', { name: /Raw Knowledge Base/ }).click();
-    await expect(modal.locator('textarea').first()).toBeVisible();
+    // Test tab navigation
+    await sotPage.getByRole('button', { name: /Raw Knowledge Base/ }).click();
+    await expect(sotPage.locator('textarea').first()).toBeVisible();
 
-    await modal.getByRole('button', { name: /JSON Schema/ }).click();
-    await expect(modal.locator('textarea').first()).toBeVisible();
+    await sotPage.getByRole('button', { name: /JSON Schema/ }).click();
+    await expect(sotPage.locator('textarea').first()).toBeVisible();
 
-    // Switch back to Structured Profile
-    await modal.getByRole('button', { name: /Structured Profile/ }).click();
-    await expect(modal.getByText('Candidate Identification')).toBeVisible();
+    await sotPage.getByRole('button', { name: /Skills & Technical Components/ }).click();
+    await expect(sotPage.getByText(/Skills/i).first()).toBeVisible();
 
-    // Close modal via Cancel button
-    await modal.getByRole('button', { name: 'Cancel' }).click();
-    await expect(modal).not.toBeVisible();
+    // Return to Resume Studio
+    await sotPage.getByRole('button', { name: /Back to Resume Studio/ }).click();
+    await expect(page.locator('app-job-input')).toBeVisible();
   });
 
   test('Flow 3: Document Paradigm Switcher (Resume vs Custom CV)', async ({ page }) => {
@@ -111,14 +108,14 @@ test.describe('Resume Architect - End-to-End User Flows', () => {
     await generateBtn.click();
 
     // Expect Preflight HITL modal to appear
-    const mismatchModal = page.locator('div[role="dialog"]').filter({ hasText: 'Role Competency Gap Detected' });
+    const mismatchModal = page.locator('div[role="dialog"]').filter({ hasText: 'Preflight Guidance & Region Tone' });
     await expect(mismatchModal).toBeVisible({ timeout: 15000 });
 
     // Verify modal elements
     await expect(mismatchModal.getByText(/Match/)).toBeVisible();
     await expect(mismatchModal.getByText('Strict Zero-Fabrication Invariant')).toBeVisible();
     await expect(mismatchModal.getByText('Pivot & Transferable Engineering Strengths')).toBeVisible();
-    await expect(mismatchModal.getByText('Strict Factual Grounding')).toBeVisible();
+    await expect(mismatchModal.locator('label[for="stratStrict"]')).toBeVisible();
 
     // Select Strict Factual Grounding strategy
     await mismatchModal.locator('#stratStrict').click();
@@ -134,45 +131,71 @@ test.describe('Resume Architect - End-to-End User Flows', () => {
     await expect(mismatchModal).not.toBeVisible();
   });
 
-  test('Flow 5: End-to-End Resume Generation with Real-Time Streaming', async ({ page }) => {
-    // Fill relevant Frontend / Full-Stack Job Description
-    const targetJD = `
-      Senior Staff Frontend Engineer (Web Applications):
-      We are looking for an experienced Senior Frontend Engineer to architect performant web applications.
-      Key Responsibilities:
-      - Design scalable web architecture using modern TypeScript, Angular, and React
-      - Optimize client-side bundle size, Core Web Vitals (LCP, INP), and state synchronization
-      - Establish robust unit, component, and end-to-end automated testing pipelines
-      - Collaborate with product designers and backend engineers on RESTful and streaming APIs
-    `;
-    const jdTextarea = page.locator('#jobDesc');
-    await jdTextarea.fill(targetJD);
+  test('Flow 5: End-to-End Resume Generation with Real-Time Streaming', async ({ page, request }) => {
+    // Use deterministic heuristic mode for predictable sub-5s CI & local runtime even when Ollama is running
+    await request.put('http://localhost:8000/api/agents/config', {
+      data: { default_provider: 'heuristic' },
+    });
+    await page.reload();
+    await expect(page.locator('app-header')).toBeVisible({ timeout: 15000 });
 
-    // Provide optional target role title
-    const titleInput = page.locator('#targetTitle');
-    await titleInput.fill('Senior Staff Frontend Engineer');
+    try {
+      // Fill relevant Frontend / Full-Stack Job Description with explicit location
+      const targetJD = `
+        Senior Staff Frontend Engineer (Web Applications) — San Francisco, CA (United States):
+        We are looking for an experienced Senior Frontend Engineer in the United States to architect performant web applications.
+        Key Responsibilities:
+        - Design scalable web architecture using modern TypeScript, Angular, and React
+        - Optimize client-side bundle size, Core Web Vitals (LCP, INP), and state synchronization
+        - Establish robust unit, component, and end-to-end automated testing pipelines
+        - Collaborate with product designers and backend engineers on RESTful and streaming APIs
+      `;
+      const jdTextarea = page.locator('#jobDesc');
+      await jdTextarea.fill(targetJD);
 
-    // Trigger generation
-    const generateBtn = page.locator('button[data-testid="generate-btn"]');
-    await generateBtn.click();
+      // Provide optional target role title
+      const titleInput = page.locator('#targetTitle');
+      await titleInput.fill('Senior Staff Frontend Engineer');
 
-    // Verify Stream Console displays active steps
-    const streamConsole = page.locator('app-stream-console');
-    await expect(streamConsole).toBeVisible();
+      // Trigger generation (select US region chip explicitly to bypass ambiguous region modal)
+      const usBtn = page.locator('app-job-input button').filter({ hasText: 'US' }).first();
+      if (await usBtn.isVisible()) {
+        await usBtn.click();
+      }
+      const generateBtn = page.locator('button[data-testid="generate-btn"]');
+      await generateBtn.click();
 
-    // Check pipeline steps are present
-    await expect(streamConsole.getByText('Job Analysis')).toBeVisible();
-    await expect(streamConsole.getByText('Truth Audit')).toBeVisible();
-    await expect(streamConsole.getByText('Synthesis')).toBeVisible();
-    await expect(streamConsole.getByText('Guardrail')).toBeVisible();
+      // Verify Stream Console overlay opens automatically or via overlay button
+      const streamConsole = page.locator('app-stream-console');
+      await expect(streamConsole).toBeVisible();
 
-    // Wait for generation to complete (heuristic fallback completes in < 5s)
-    await expect(generateBtn).not.toContainText('Streaming Real-Time', { timeout: 30000 });
+      const overlay = page.locator('[data-testid="stream-overlay-modal"]');
+      await expect(overlay).toBeVisible({ timeout: 10000 });
 
-    // Verify preview iframe contains updated tailored resume
-    const previewIframe = page.frameLocator('iframe[title="Resume Live Preview"]');
-    await expect(previewIframe.locator('body')).toBeVisible();
-    await expect(previewIframe.getByText(/(Alex Mercer|Vishnu Thankappan)/)).toBeVisible();
+      // Check pipeline steps inside overlay
+      await expect(overlay.getByText('Job Analysis')).toBeVisible();
+      await expect(overlay.getByText('Truth Audit')).toBeVisible();
+      await expect(overlay.getByText('Synthesis')).toBeVisible();
+      await expect(overlay.getByText('Guardrail')).toBeVisible();
+
+      // Wait for generation to complete
+      await expect(generateBtn).not.toContainText('Streaming Real-Time', { timeout: 30000 });
+
+      // Close overlay if open so preview is unobstructed
+      const closeOverlayBtn = overlay.locator('[data-testid="close-stream-overlay-btn"]');
+      if (await closeOverlayBtn.isVisible()) {
+        await closeOverlayBtn.click();
+      }
+
+      // Verify preview iframe contains updated tailored resume
+      const previewIframe = page.frameLocator('iframe[title="Resume Live Preview"]');
+      await expect(previewIframe.locator('body')).toBeVisible();
+      await expect(previewIframe.getByText(/(Alex Mercer|Vishnu Thankappan)/)).toBeVisible();
+    } finally {
+      await request.put('http://localhost:8000/api/agents/config', {
+        data: { default_provider: 'auto' },
+      });
+    }
   });
 
   test('Flow 6: View Mode Switcher (Single, Split Comparison, and Git Diff)', async ({ page }) => {
@@ -255,20 +278,25 @@ test.describe('Resume Architect - End-to-End User Flows', () => {
     const settingsBtn = page.locator('header button').filter({ hasText: /⚙️/ });
     await settingsBtn.click();
 
-    // Drawer opens
-    const drawer = page.locator('div').filter({ hasText: 'AI Engine & Model Settings' }).first();
-    await expect(drawer).toBeVisible();
+    // Drawer opens and wait for async settings refresh to settle
+    await expect(page.getByText('Local Models, Agents & Security Controls')).toBeVisible();
+    await expect(page.locator('app-settings-drawer').getByText(/Ollama (Online|Offline)/)).toBeVisible({ timeout: 10000 });
 
-    // Change provider to High-Precision Deterministic Engine (Zero Keys)
-    const providerSelect = page.locator('select').filter({ hasText: /Auto/ });
+    // Change provider to heuristic and save
+    const providerSelect = page.locator('app-settings-drawer select').first();
     await providerSelect.selectOption('heuristic');
 
-    // Save Configuration
     await page.getByRole('button', { name: 'Save Configuration' }).click();
-    await expect(page.getByText('AI Engine & Model Settings')).not.toBeVisible();
+    await expect(page.getByText('Local models, agent routing, and security protocols saved.')).toBeVisible({ timeout: 10000 });
 
-    // Verify header button displays updated provider
-    await expect(settingsBtn).toContainText(/heuristic/i);
+    // Restore auto so local/CI config remains clean
+    await providerSelect.selectOption('auto');
+    await page.getByRole('button', { name: 'Save Configuration' }).click();
+    await expect(page.getByText('Local models, agent routing, and security protocols saved.')).toBeVisible({ timeout: 10000 });
+
+    // Close drawer
+    await page.locator('app-settings-drawer button[title="Close"]').click();
+    await expect(page.getByText('Local Models, Agents & Security Controls')).not.toBeVisible();
   });
 
   test('Flow 10: 9-Dimension Resume Score Checker API Response Verification', async ({ request }) => {

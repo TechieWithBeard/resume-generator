@@ -15,11 +15,12 @@ test.describe('Component-Level Interaction & DOM Structure Tests', () => {
     await expect(header.getByRole('heading', { level: 1 })).toHaveText('Resume Architect');
     await expect(header.locator('app-badge')).toContainText('ATS Engine');
 
-    // 2. Ground Truth button
-    const groundTruthBtn = header.locator('button').filter({ hasText: 'Source of Truth' });
+    // 2. Ground Truth & Feature Navigation buttons
+    const groundTruthBtn = header.locator('[data-testid="source-of-truth-nav-btn"]');
     await expect(groundTruthBtn).toBeVisible();
     await expect(groundTruthBtn).toContainText(/(Alex Mercer|Vishnu Thankappan)/);
-    await expect(groundTruthBtn.locator('span').filter({ hasText: 'Edit' })).toBeVisible();
+    await expect(header.locator('[data-testid="job-finder-nav-btn"]')).toBeVisible();
+    await expect(header.locator('[data-testid="observability-token-badge"]')).toBeVisible();
 
     // 3. Settings button
     const settingsBtn = header.locator('button').filter({ hasText: /⚙️/ });
@@ -81,25 +82,24 @@ test.describe('Component-Level Interaction & DOM Structure Tests', () => {
     // 1. Terminal title and step badge
     await expect(streamConsole.getByText('AI Reasoning Stream & Audit')).toBeVisible();
 
-    // 2. Pipeline stepper indicators
+    // 2. Toggle expand inline preview to inspect pipeline stepper indicators
+    const expandBtn = streamConsole.locator('button[title="Expand inline preview"]');
+    await expect(expandBtn).toBeVisible();
+    await expandBtn.click();
+
     await expect(streamConsole.getByText('Job Analysis')).toBeVisible();
     await expect(streamConsole.getByText('Truth Audit')).toBeVisible();
     await expect(streamConsole.getByText('Synthesis')).toBeVisible();
     await expect(streamConsole.getByText('Guardrail')).toBeVisible();
 
-    // 3. Terminal output container
+    // 3. Terminal output container & Overlay trigger
     const terminalBox = streamConsole.locator('div.font-mono').first();
     await expect(terminalBox).toBeVisible();
+    await expect(streamConsole.locator('[data-testid="open-stream-overlay-btn"]')).toBeVisible();
 
-    // 4. Toggle collapse / expand
-    const collapseBtn = streamConsole.getByRole('button', { name: /Collapse|Show Stream/ });
-    await expect(collapseBtn).toBeVisible();
-    await collapseBtn.click();
-    // After collapsing, button changes to Show Stream
-    await expect(streamConsole.getByRole('button', { name: /Show Stream/ })).toBeVisible();
-    // Re-expand
-    await streamConsole.getByRole('button', { name: /Show Stream/ }).click();
-    await expect(streamConsole.getByRole('button', { name: /Collapse/ })).toBeVisible();
+    // 4. Re-collapse
+    await streamConsole.locator('button[title="Collapse inline preview"]').click();
+    await expect(streamConsole.getByText('Overlay pops up automatically when generation runs.')).toBeVisible();
   });
 
   test('Component: ResumePreviewComponent - toolbar, zoom, view modes, and export actions', async ({ page }) => {
@@ -139,44 +139,28 @@ test.describe('Component-Level Interaction & DOM Structure Tests', () => {
     await expect(iframe).toBeVisible();
   });
 
-  test('Component: BaseResumeModalComponent - tabs, inputs, accordion, and controls', async ({ page }) => {
-    // Open Ground Truth modal
+  test('Component: SourceOfTruthPageComponent - tabs, inputs, and navigation', async ({ page }) => {
+    // Open dedicated Ground Truth page via Review button
     await page.locator('app-job-input button').filter({ hasText: 'Review' }).click();
 
-    const modal = page.locator('app-base-resume-modal app-modal');
-    await expect(modal).toBeVisible();
+    const sotPage = page.locator('app-source-of-truth-page');
+    await expect(sotPage).toBeVisible();
 
-    // 1. Header and Icon
-    await expect(modal.getByText('Candidate Ground Truth (Source of Truth)')).toBeVisible();
-    await expect(modal.locator('[modal-header-icon]')).toHaveText('🛡️');
+    // 1. Header
+    await expect(sotPage.getByText('Candidate Ground Truth (Source of Truth)')).toBeVisible();
 
     // 2. Tab Navigation
-    const structuredTab = modal.getByRole('button', { name: /Structured Profile/ });
-    const rawTab = modal.getByRole('button', { name: /Raw Knowledge Base/ });
-    const jsonTab = modal.getByRole('button', { name: /JSON Schema/ });
-    await expect(structuredTab).toBeVisible();
-    await expect(rawTab).toBeVisible();
-    await expect(jsonTab).toBeVisible();
+    await expect(sotPage.getByRole('button', { name: /Profile & Company Sections/ })).toBeVisible();
+    await expect(sotPage.getByRole('button', { name: /Skills & Technical Components/ })).toBeVisible();
+    await expect(sotPage.getByRole('button', { name: /Raw Knowledge Base/ })).toBeVisible();
+    await expect(sotPage.getByRole('button', { name: /JSON Schema/ })).toBeVisible();
 
-    // 3. Contact & Candidate Identification inputs
-    await expect(modal.getByText('Full Name')).toBeVisible();
-    await expect(modal.getByText('Professional Title')).toBeVisible();
-    await expect(modal.getByText('Email')).toBeVisible();
-    await expect(modal.getByText('Phone')).toBeVisible();
-    await expect(modal.getByText('LinkedIn Profile')).toBeVisible();
-    await expect(modal.getByText('GitHub Profile')).toBeVisible();
-
-    // 4. Upload drop zone
-    await expect(modal.getByText('Upload Candidate Resume / CV')).toBeVisible();
-
-    // 5. Action Buttons
-    await expect(modal.getByRole('button', { name: /Reset to Baseline/ })).toBeVisible();
-    await expect(modal.getByRole('button', { name: 'Cancel' })).toBeVisible();
-    await expect(modal.getByRole('button', { name: /Save Ground Truth/ })).toBeVisible();
-
-    // Close modal
-    await modal.getByRole('button', { name: 'Cancel' }).click();
-    await expect(modal).not.toBeVisible();
+    // 3. Action Buttons & Back navigation
+    await expect(sotPage.locator('[data-testid="save-ground-truth-btn"]')).toBeVisible();
+    const backBtn = sotPage.getByRole('button', { name: /Back to Resume Studio/ });
+    await expect(backBtn).toBeVisible();
+    await backBtn.click();
+    await expect(page.locator('app-job-input')).toBeVisible();
   });
 
   test('Component: TemplateConfigModalComponent - design controls, swatches, and live frame', async ({ page }) => {
@@ -222,20 +206,20 @@ test.describe('Component-Level Interaction & DOM Structure Tests', () => {
     await expect(modal).not.toBeVisible();
   });
 
-  test('Component: SettingsDrawerComponent - AI Provider selection and temperature control', async ({ page }) => {
+  test('Component: SettingsDrawerComponent - Local models, agents, and security tabs', async ({ page }) => {
     // Open Settings Drawer
     await page.locator('header button').filter({ hasText: /⚙️/ }).click();
 
-    // Verify drawer elements
-    await expect(page.getByText('AI Engine & Model Settings')).toBeVisible();
-    await expect(page.getByText('Execution Provider')).toBeVisible();
+    // Verify drawer header and tabs
+    await expect(page.getByText('Local Models, Agents & Security Controls')).toBeVisible();
+    await expect(page.getByRole('button', { name: /Local Models & Provider/ })).toBeVisible();
+    await expect(page.getByRole('button', { name: /Agent Orchestration/ })).toBeVisible();
+    await expect(page.getByRole('button', { name: /Security Protocols/ })).toBeVisible();
 
-    // Verify provider options
+    // Verify provider & temperature controls
+    await expect(page.getByText('Execution Provider')).toBeVisible();
     const select = page.locator('select').filter({ hasText: /Auto/ });
     await expect(select).toBeVisible();
-
-    // Temperature slider and value
-    await expect(page.getByText('Generation Temperature')).toBeVisible();
     const rangeSlider = page.locator('input[type="range"]');
     await expect(rangeSlider).toBeVisible();
 
@@ -243,10 +227,9 @@ test.describe('Component-Level Interaction & DOM Structure Tests', () => {
     const saveBtn = page.getByRole('button', { name: 'Save Configuration' });
     await expect(saveBtn).toBeVisible();
 
-    // Close drawer via header close button
-    const closeBtn = page.locator('button').filter({ hasText: '✕' }).first();
-    await closeBtn.click();
-    await expect(page.getByText('AI Engine & Model Settings')).not.toBeVisible();
+    // Close drawer via Close button
+    await page.locator('app-settings-drawer button[title="Close"]').click();
+    await expect(page.getByText('Local Models, Agents & Security Controls')).not.toBeVisible();
   });
 
   test('Component: GitDiffViewerComponent - statistics and diff modes', async ({ page }) => {

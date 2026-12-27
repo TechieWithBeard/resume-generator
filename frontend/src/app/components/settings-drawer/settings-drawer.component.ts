@@ -1,5 +1,5 @@
 import { CommonModule } from '@angular/common';
-import { Component, effect, inject, signal } from '@angular/core';
+import { Component, effect, inject, signal, untracked } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { LLMConfig } from '../../models/resume.models';
 import { ResumeGeneratorService } from '../../services/resume-generator.service';
@@ -31,6 +31,7 @@ export class SettingsDrawerComponent {
   hfApiKeyInput = '';
   hasVaultedOpenAI = false;
   hasVaultedHF = false;
+  private hasUserEdited = false;
 
   agentsDraft: Record<string, any> = {
     resume_strategist: { enabled: true, model: '', temperature: 0.2, description: '' },
@@ -59,16 +60,23 @@ export class SettingsDrawerComponent {
   constructor() {
     effect(() => {
       if (this.isOpen()) {
-        this.statusBanner.set(null);
-        this.refreshAll();
+        untracked(() => {
+          this.hasUserEdited = false;
+          this.statusBanner.set(null);
+          this.refreshAll();
+        });
       }
     });
+  }
+
+  markEdited(): void {
+    this.hasUserEdited = true;
   }
 
   async refreshAll(): Promise<void> {
     this.config = { ...this.resumeService.llmConfig() };
     const cfg = await this.resumeService.loadAgentConfig();
-    if (cfg) {
+    if (cfg && !this.hasUserEdited) {
       this.config.provider = cfg.default_provider || this.config.provider;
       this.config.model_name = cfg.default_model || this.config.model_name;
       this.config.base_url = cfg.ollama_base_url || this.config.base_url;
@@ -85,6 +93,9 @@ export class SettingsDrawerComponent {
       if (cfg.security) {
         this.securityDraft = { ...this.securityDraft, ...cfg.security };
       }
+    } else if (cfg) {
+      this.hasVaultedOpenAI = Boolean(cfg.has_openai_key);
+      this.hasVaultedHF = Boolean(cfg.has_hf_key);
     }
     await Promise.all([
       this.resumeService.loadLocalModels(this.config.base_url),

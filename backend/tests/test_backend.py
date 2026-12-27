@@ -768,6 +768,11 @@ Strong computer science fundamentals: data structures, algorithms, design patter
         base = resume_store.get_base_resume().model_copy(deep=True)
         if base.experience and not any("highcharts" in h.lower() or "visualization" in h.lower() for h in base.experience[0].highlights):
             base.experience[0].highlights.append("Creating reusable visualization widgets using highcharts")
+        fa_skills = list(base.skills.get("frontendArchitecture") or [])
+        for s in ("React", "Angular", "TypeScript", "Highcharts & Data Visualization"):
+            if not any(s.lower() == existing.lower() for existing in fa_skills):
+                fa_skills.append(s)
+        base.skills["frontendArchitecture"] = fa_skills
         audit = generator_chain._perform_competency_audit(base, keywords, target_role)
         # Direct matches should include inherent matches (HTML5, CSS3, AJAX, JSON, Unit Testing, CI/CD, Agile)
         direct_matches_str = " ".join(audit.direct_matches).lower()
@@ -834,6 +839,11 @@ Strong computer science fundamentals: data structures, algorithms, design patter
         base = resume_store.get_base_resume().model_copy(deep=True)
         if base.experience and not any("highcharts" in h.lower() or "visualization" in h.lower() for h in base.experience[0].highlights):
             base.experience[0].highlights.append("Creating reusable visualization widgets using highcharts")
+        fa_skills = list(base.skills.get("frontendArchitecture") or [])
+        for s in ("React", "Angular", "TypeScript", "Highcharts & Data Visualization"):
+            if not any(s.lower() == existing.lower() for existing in fa_skills):
+                fa_skills.append(s)
+        base.skills["frontendArchitecture"] = fa_skills
         audit = generator_chain._perform_competency_audit(base, keywords, target_role)
         direct_matches_str = " ".join(audit.direct_matches).lower()
         self.assertIn("angular", direct_matches_str)
@@ -948,6 +958,11 @@ Strong computer science fundamentals: data structures, algorithms, design patter
         base = resume_store.get_base_resume().model_copy(deep=True)
         if base.experience and not any("highcharts" in h.lower() or "visualization" in h.lower() for h in base.experience[0].highlights):
             base.experience[0].highlights.append("Creating reusable visualization widgets using highcharts")
+        fa_skills = list(base.skills.get("frontendArchitecture") or [])
+        for s in ("React", "Angular", "TypeScript", "Highcharts & Data Visualization"):
+            if not any(s.lower() == existing.lower() for existing in fa_skills):
+                fa_skills.append(s)
+        base.skills["frontendArchitecture"] = fa_skills
         audit = generator_chain._perform_competency_audit(base, keywords, target_role)
 
         # eCharts or Data Visualization should be in direct or transferable matches
@@ -1057,6 +1072,11 @@ Strong computer science fundamentals: data structures, algorithms, design patter
         base = resume_store.get_base_resume().model_copy(deep=True)
         if base.experience and not any("highcharts" in h.lower() or "visualization" in h.lower() for h in base.experience[0].highlights):
             base.experience[0].highlights.append("Creating reusable visualization widgets using highcharts")
+        fa_skills = list(base.skills.get("frontendArchitecture") or [])
+        for s in ("React", "Angular", "TypeScript", "Highcharts & Data Visualization"):
+            if not any(s.lower() == existing.lower() for existing in fa_skills):
+                fa_skills.append(s)
+        base.skills["frontendArchitecture"] = fa_skills
         audit = generator_chain._perform_competency_audit(base, keywords, target_role)
         aligned = generator_chain._align_resume_heuristically(
             base, audit, target_role=target_role, company=comp
@@ -1554,6 +1574,13 @@ Strong computer science fundamentals: data structures, algorithms, design patter
         BrowserToolCls = type(browser_research_tool)
 
         async def run_typo_checks():
+            from backend.app.services.resume_store import resume_store
+            base_with_react = resume_store.get_base_resume().model_copy(deep=True)
+            fa_skills = list(base_with_react.skills.get("frontendArchitecture") or [])
+            if not any(s.lower() == "react" for s in fa_skills):
+                fa_skills.append("React")
+            base_with_react.skills["frontendArchitecture"] = fa_skills
+
             async def post_json(path, payload):
                 received = []
                 body_bytes = json.dumps(payload).encode("utf-8")
@@ -1575,27 +1602,28 @@ Strong computer science fundamentals: data structures, algorithms, design patter
                 body = json.loads(next(m for m in received if m["type"] == "http.response.body")["body"].decode("utf-8"))
                 return start["status"], body
 
-            # 1. Typo "Reakt" must pause for confirmation and NOT auto-generate components yet
-            st_typo, body_typo = await post_json("/api/resume/skill-components", {"skill": "Reakt"})
-            self.assertEqual(st_typo, 200)
-            self.assertTrue(body_typo["needs_confirmation"])
-            self.assertTrue(body_typo["possible_typo"])
-            self.assertEqual(body_typo["suggested_skill"], "React")
-            self.assertNotIn("technical_components", body_typo)
+            with patch.object(resume_store, "get_base_resume", return_value=base_with_react):
+                # 1. Typo "Reakt" must pause for confirmation and NOT auto-generate components yet
+                st_typo, body_typo = await post_json("/api/resume/skill-components", {"skill": "Reakt", "llm_config": {"provider": "heuristic"}})
+                self.assertEqual(st_typo, 200)
+                self.assertTrue(body_typo["needs_confirmation"])
+                self.assertTrue(body_typo["possible_typo"])
+                self.assertEqual(body_typo["suggested_skill"], "React")
+                self.assertNotIn("technical_components", body_typo)
 
-            # 2. Confirming "React" generates technical components cleanly
-            st_confirmed, body_confirmed = await post_json("/api/resume/skill-components", {
-                "skill": "React",
-                "confirm_spelling": True,
-                "llm_config": {"provider": "heuristic"},
-            })
-            self.assertEqual(st_confirmed, 200)
-            self.assertFalse(body_confirmed.get("possible_typo", False))
-            self.assertGreaterEqual(len(body_confirmed["technical_components"]), 3)
+                # 2. Confirming "React" generates technical components cleanly
+                st_confirmed, body_confirmed = await post_json("/api/resume/skill-components", {
+                    "skill": "React",
+                    "confirm_spelling": True,
+                    "llm_config": {"provider": "heuristic"},
+                })
+                self.assertEqual(st_confirmed, 200)
+                self.assertFalse(body_confirmed.get("possible_typo", False))
+                self.assertGreaterEqual(len(body_confirmed["technical_components"]), 3)
 
-            # 3. Exact valid skill like "Java" must NOT falsely trigger "JavaScript" typo warning
-            self.assertIsNone(generator_chain._detect_skill_typo("Java"))
-            self.assertIsNotNone(generator_chain._detect_skill_typo("Anglar"))
+                # 3. Exact valid skill like "Java" must NOT falsely trigger "JavaScript" typo warning
+                self.assertIsNone(generator_chain._detect_skill_typo("Java"))
+                self.assertIsNotNone(generator_chain._detect_skill_typo("Anglar"))
 
             # 4. /api/research/browser validates empty input and invokes browser research tool cleanly
             st_bad, _ = await post_json("/api/research/browser", {"query": ""})
