@@ -7,7 +7,12 @@ Supports:
 """
 
 import asyncio
+from difflib import SequenceMatcher
 import json
+import os
+import re
+import time
+from datetime import datetime
 import os
 import re
 from datetime import datetime
@@ -29,6 +34,86 @@ from backend.app.services.template_engine import template_engine
 
 class GeneratorChain:
     """Orchestrates job analysis, truth audit, resume tailoring, and real-time streaming."""
+
+    _REGION_TONE_PROFILES: Dict[str, Dict[str, Any]] = {
+        "us": {
+            "label": "United States (US)",
+            "prompt_directive": (
+                "REGIONAL TASTE & TONE (UNITED STATES): Write in crisp, outcome-driven American English. "
+                "Lead summary and bullets with measurable business/engineering impact (velocity, build-time savings, "
+                "scale, revenue/latency outcomes upfront), high-ownership action verbs (Architected, Spearheaded, Cut, Shipped), "
+                "concise scannable phrasing without filler, and autonomous execution framing."
+            ),
+            "summary_style": "metric-first executive impact and rapid product delivery",
+            "bullet_boost_terms": ["%", "25–35%", "30–40%", "cut", "reduced", "shipped", "latency", "scale", "ownership"],
+        },
+        "europe": {
+            "label": "Europe / EU / UK",
+            "prompt_directive": (
+                "REGIONAL TASTE & TONE (EUROPE / EU / UK): Write in measured, engineering-craftsmanship-focused tone "
+                "valued by European product teams. Emphasize clean modular architecture, long-term maintainability, "
+                "accessibility (WCAG), comprehensive automated testing pyramids (unit/integration/e2e), thoughtful collaboration "
+                "across UX, product, and distributed teams, and pragmatic technical ownership without exaggerated US sales hype."
+            ),
+            "summary_style": "architectural rigor, code maintainability, quality testing, and cross-functional European collaboration",
+            "bullet_boost_terms": ["european", "maintainability", "modular", "accessibility", "wcag", "playwright", "cypress", "testing strategy", "distributed"],
+        },
+        "india": {
+            "label": "India",
+            "prompt_directive": (
+                "REGIONAL TASTE & TONE (INDIA): Emphasize end-to-end technical depth, enterprise-scale modernization "
+                "(major framework migrations, Nx monorepos, multi-app platforms), hands-on architectural ownership, "
+                "mentorship and team leadership, CI/CD release velocity, and rich verified technology breadth."
+            ),
+            "summary_style": "enterprise-scale architecture depth, framework modernization leadership, and team mentorship",
+            "bullet_boost_terms": ["migration", "monorepo", "mentoring", "leadership", "enterprise", "scalable", "5+", "shared widget", "azure"],
+        },
+        "global": {
+            "label": "Global / International",
+            "prompt_directive": (
+                "REGIONAL TASTE & TONE (GLOBAL): Maintain balanced, crisp international engineering clarity balancing "
+                "quantified impact, modular architecture, and cross-functional distributed collaboration."
+            ),
+            "summary_style": "balanced architectural ownership and quantified engineering outcomes",
+            "bullet_boost_terms": [],
+        },
+    }
+
+    _REGION_SIGNAL_PATTERNS: Dict[str, List[str]] = {
+        "us": [
+            r"\bunited states\b", r"\bsan francisco\b", r"\bnew york\b", r"\bnyc\b",
+            r"\bseattle\b", r"\baustin\b", r"\bboston\b", r"\bchicago\b", r"\bcalifornia\b", r"\bbay area\b",
+            r"\bsilicon valley\b", r"\b401\(k\)\b", r"\$\d{2,3}[k,]",
+        ],
+        "europe": [
+            r"\beurope(?:an)?\b", r"\bnetherlands\b", r"\bdutch\b",
+            r"\bamsterdam\b", r"\butrecht\b", r"\brotterdam\b", r"\bgroningen\b", r"\beindhoven\b",
+            r"\bleidseplein\b", r"\bb\.v\.\b", r"\brijks\w*\b", r"\bschaal\b", r"\bikb\b",
+            r"\bunited kingdom\b", r"\blondon\b", r"\bgermany\b", r"\bberlin\b",
+            r"\bmunich\b", r"\bgmbh\b", r"\bfrance\b", r"\bparis\b", r"\bswitzerland\b", r"\bzurich\b",
+            r"\bsweden\b", r"\bstockholm\b", r"\bireland\b", r"\bdublin\b", r"\bspain\b", r"\bbarcelona\b",
+            r"€\s*\d", r"£\s*\d", r"\bfunctie\b", r"\bvacature\b",
+        ],
+        "india": [
+            r"\bindia\b", r"\bbangalore\b", r"\bbengaluru\b", r"\bhyderabad\b", r"\bpune\b",
+            r"\bmumbai\b", r"\bgurugram\b", r"\bgurgaon\b", r"\bnoida\b", r"\bchennai\b",
+            r"\bkarnataka\b", r"\bmaharashtra\b", r"\btelangana\b", r"₹\s*\d",
+        ],
+    }
+
+    _REGION_CASE_SENSITIVE_PATTERNS: Dict[str, List[str]] = {
+        "us": [
+            r"\b(?:U\.S\.A?\.?|USA|US)\b",
+            r"\b(?:USD|W-?2)\b",
+            r",\s*(?:CA|NY|TX|WA|MA|IL|CO|GA|VA|NC)\b",
+        ],
+        "europe": [
+            r"\b(?:EU|EMEA|UK|EUR|GBP|B\.V\.|GmbH)\b",
+        ],
+        "india": [
+            r"\b(?:INR|LPA|CTC)\b",
+        ],
+    }
 
     def __init__(self):
         pass
@@ -66,13 +151,32 @@ class GeneratorChain:
             pass
         return requested or os.getenv("OLLAMA_MODEL", "llama3.2")
 
-    def _get_llm(self, config: LLMConfig):
-        """Initializes appropriate LangChain chat model based on configuration."""
-        provider = config.provider
+    def _get_llm(self, config: LLMConfig, agent_id: str = "resume_strategist"):
+        """Initializes appropriate LangChain chat model using per-agent config, vaulted keys, or local Ollama."""
+        try:
+            from backend.app.services.agent_config import agent_config_store
+            stored_cfg = agent_config_store._load_raw()
+            agent_override_model = agent_config_store.get_agent_model(agent_id)
+            agent_temp = stored_cfg.get("agents", {}).get(agent_id, {}).get("temperature")
+            vaulted_openai_key = agent_config_store.get_vaulted_api_key("openai")
+        except Exception:
+            stored_cfg = {}
+            agent_override_model = None
+            agent_temp = None
+            vaulted_openai_key = None
+
+        provider = config.provider or stored_cfg.get("default_provider", "auto")
+        if provider == "auto" and stored_cfg.get("default_provider") and stored_cfg.get("default_provider") != "auto":
+            provider = stored_cfg.get("default_provider")
+
+        effective_temp = config.temperature if config.temperature is not None else (agent_temp if agent_temp is not None else stored_cfg.get("temperature", 0.2))
+
+        if provider == "heuristic":
+            return None
 
         if provider == "auto":
-            # Test if OpenAI API key is present
-            if config.api_key or os.getenv("OPENAI_API_KEY"):
+            # Prefer OpenAI only if explicitly keyed; otherwise default to local Ollama
+            if config.api_key or os.getenv("OPENAI_API_KEY") or vaulted_openai_key:
                 provider = "openai"
             else:
                 provider = "ollama"
@@ -80,12 +184,12 @@ class GeneratorChain:
         if provider == "openai":
             try:
                 from langchain_openai import ChatOpenAI
-                api_key = config.api_key or os.getenv("OPENAI_API_KEY")
-                model_name = config.model_name or "gpt-4o-mini"
+                api_key = config.api_key or os.getenv("OPENAI_API_KEY") or vaulted_openai_key
+                model_name = config.model_name or agent_override_model or "gpt-4o-mini"
                 return ChatOpenAI(
                     model=model_name,
                     api_key=api_key,
-                    temperature=config.temperature,
+                    temperature=effective_temp,
                     streaming=True,
                 )
             except Exception as e:
@@ -94,12 +198,17 @@ class GeneratorChain:
         if provider == "ollama":
             try:
                 from langchain_ollama import ChatOllama
-                base_url = config.base_url or os.getenv("OLLAMA_BASE_URL", "http://localhost:11434")
-                model_name = self._resolve_ollama_model(base_url, config.model_name or os.getenv("OLLAMA_MODEL"))
+                base_url = config.base_url or stored_cfg.get("ollama_base_url") or os.getenv("OLLAMA_BASE_URL", "http://localhost:11434")
+                requested_model = (
+                    agent_override_model
+                    if (agent_id != "resume_strategist" and agent_override_model)
+                    else (config.model_name or agent_override_model or os.getenv("OLLAMA_MODEL"))
+                )
+                model_name = self._resolve_ollama_model(base_url, requested_model)
                 return ChatOllama(
                     model=model_name,
                     base_url=base_url,
-                    temperature=config.temperature,
+                    temperature=effective_temp,
                 )
             except Exception as e:
                 print(f"Ollama init failed: {e}. Falling back.")
@@ -161,6 +270,13 @@ class GeneratorChain:
         keywords, target_role, target_company, target_location = self._extract_job_keywords(
             job_text, job_input.target_title
         )
+        region_info = await self.resolve_target_region(
+            job_input,
+            target_company=target_company,
+            target_location=target_location,
+        )
+        resolved_region = region_info.get("target_region") or "global"
+        region_label = self._REGION_TONE_PROFILES.get(resolved_region, self._REGION_TONE_PROFILES["global"])["label"]
 
         company_desc = f" at {target_company}" if target_company else ""
         location_desc = f" ({target_location})" if target_location else ""
@@ -170,6 +286,7 @@ class GeneratorChain:
             "step": "analysis",
             "content": (
                 f"Target Role identified: '{target_role}'{company_desc}{location_desc}.\n"
+                f"🌍 Regional Hiring Tone: {region_label} ({region_info.get('region_source', 'auto')} — {region_info.get('region_reason', '')}).\n"
                 f"Extracted key requirements and competencies: {', '.join(keywords[:8])}..."
             ),
             "timestamp": now_str(),
@@ -214,6 +331,26 @@ class GeneratorChain:
                 company_research_data = await company_research_tool.ainvoke(tool_input)
             except Exception:
                 company_research_data = company_research_tool.invoke(tool_input)
+
+            if company_research_data and "web" not in str(company_research_data.get("source", "")):
+                try:
+                    from backend.app.services.agent_config import agent_config_store
+                    from backend.app.services.browser_research import browser_research_tool
+
+                    if agent_config_store.is_agent_enabled("web_research"):
+                        timeout_s = float(agent_config_store._load_raw().get("agents", {}).get("web_research", {}).get("timeout_seconds", 4.5))
+                        browser_info = await browser_research_tool.research_job_or_company(
+                            company=search_target,
+                            role=target_role,
+                            max_timeout=min(timeout_s, 6.0),
+                        )
+                        if browser_info.get("summary"):
+                            company_research_data["summary"] = browser_info["summary"]
+                            company_research_data["source"] = f"web_{browser_info.get('engine_used', 'browser')}"
+                            if browser_info.get("technical_hints"):
+                                company_research_data["tech_focus"] = ", ".join(browser_info["technical_hints"])
+                except Exception:
+                    pass
 
             source_label = "Live Web Intelligence" if "web" in str(company_research_data.get("source", "")) else "Job Specification Intelligence Extraction"
             yield {
@@ -347,6 +484,8 @@ class GeneratorChain:
 
         llm = self._get_llm(config)
         tailored_resume = None
+        stream_usage: Optional[Dict[str, Any]] = None
+        gen_t0 = time.perf_counter()
 
         if llm:
             try:
@@ -368,9 +507,11 @@ class GeneratorChain:
                     company_research=company_research_data,
                     human_guidance=job_input.human_guidance,
                     strict_one_page=strict_one_page,
+                    target_region=resolved_region,
                 ):
                     if chunk_ev.get("type") == "llm_complete":
                         tailored_resume = chunk_ev["resume"]
+                        stream_usage = chunk_ev.get("token_usage")
                     elif chunk_ev.get("type") == "llm_error":
                         yield {
                             "type": "thought",
@@ -398,6 +539,7 @@ class GeneratorChain:
                 doc_type=doc_type,
                 company_research=company_research_data,
                 human_guidance=job_input.human_guidance,
+                target_region=resolved_region,
             ):
                 if chunk_ev.get("type") == "heuristic_complete":
                     tailored_resume = chunk_ev["resume"]
@@ -447,7 +589,10 @@ class GeneratorChain:
             target_role=target_role,
             company=target_company,
             company_research=company_research_data,
+            audit=audit_report,
+            keywords=keywords,
         )
+        verified_resume.target_region = resolved_region
 
         if strict_one_page:
             yield {
@@ -463,6 +608,12 @@ class GeneratorChain:
                 llm=llm,
             )
             verification_audit.append(one_page_audit)
+        elif doc_type != "cv":
+            verified_resume = self._tighten_generated_resume(
+                verified_resume,
+                audit_report,
+                keywords,
+            )
 
         audit_report.anti_hallucination_audit = verification_audit
 
@@ -484,8 +635,57 @@ class GeneratorChain:
         }
 
         # -------------------------------------------------------------
-        # STAGE 5: Template Rendering & Complete Event
+        # STAGE 4.5: LLM Stack Validator Agent (validates Key Stack vs concepts)
         # -------------------------------------------------------------
+        from backend.app.services.agent_config import agent_config_store
+        from backend.app.services.stack_validator import stack_validator_agent
+
+        sv_cfg = agent_config_store._load_raw().get("agents", {}).get("stack_validator", {})
+        if sv_cfg.get("enabled", True):
+            stack_llm = self._get_llm(config, agent_id="stack_validator")
+            verified_resume, stack_val_report = await stack_validator_agent.validate_resume_stacks(
+                verified_resume, llm=stack_llm, use_cache=bool(sv_cfg.get("use_cache", True))
+            )
+            if stack_val_report.get("adjustments"):
+                adj_summary = "; ".join(
+                    f"{a['company']}: kept {', '.join(a['kept'])} (excluded concepts: {', '.join(e['term'] for e in a['excluded'])})"
+                    for a in stack_val_report["adjustments"]
+                )
+                yield {
+                    "type": "thought",
+                    "step": "verification",
+                    "content": f"🔍 LLM Stack Validator Agent ({stack_val_report.get('provider')}): {adj_summary}",
+                    "timestamp": now_str(),
+                }
+
+        # -------------------------------------------------------------
+        # STAGE 5: Profanity/Explicit Screening, Template Rendering & Complete Event
+        # -------------------------------------------------------------
+        from backend.app.services.content_screening import content_screening_agent
+
+        target_label = f"{target_company} — {target_role}" if target_company else target_role
+        yield {
+            "type": "step",
+            "step": "screening",
+            "title": "Profanity & Explicit Content Screening Agent",
+            "status": "running",
+            "timestamp": now_str(),
+        }
+
+        screen_cfg = agent_config_store._load_raw().get("agents", {}).get("content_screening", {})
+        sec_cfg = agent_config_store._load_raw().get("security", {})
+        if screen_cfg.get("enabled", True) or sec_cfg.get("screen_all_outputs", True):
+            screen_llm = None if screen_cfg.get("mode") == "lexical_only" else self._get_llm(config, agent_id="content_screening")
+            verified_resume, safety_report, was_sanitized = await content_screening_agent.screen_resume_model(
+                verified_resume,
+                operation=f"{doc_type}_generation",
+                target=target_label,
+                llm=screen_llm,
+            )
+        else:
+            was_sanitized = False
+            safety_report = {"passed": True, "action": "bypassed", "flagged_count": 0, "categories": []}
+
         effective_config = template_config.model_copy(deep=True) if template_config else None
         if strict_one_page:
             if effective_config is None:
@@ -500,6 +700,24 @@ class GeneratorChain:
             base_resume=base_resume,
             config=effective_config,
         )
+        # Second-pass defense: ensure rendered HTML text is also clean
+        rendered_html_clean, html_cats, html_hits = content_screening_agent._scan_and_redact_text(rendered_html)
+        if html_hits > 0:
+            rendered_html = rendered_html_clean
+            safety_report["passed"] = False
+            safety_report["action"] = "sanitized"
+            safety_report["flagged_count"] = int(safety_report.get("flagged_count", 0)) + html_hits
+            for c in html_cats:
+                if c not in safety_report["categories"]:
+                    safety_report["categories"].append(c)
+
+        yield {
+            "type": "step",
+            "step": "screening",
+            "title": "Profanity & Explicit Content Screening Agent",
+            "status": "done",
+            "timestamp": now_str(),
+        }
 
         from backend.app.services.resume_score_checker import resume_score_checker
         score_report = resume_score_checker.audit(
@@ -509,12 +727,48 @@ class GeneratorChain:
             job_description=job_text,
         )
 
+        from backend.app.services.token_observability import token_observability
+
+        duration_ms = int((time.perf_counter() - gen_t0) * 1000)
+        if stream_usage:
+            recorded_usage = token_observability.record_execution(
+                operation=f"{doc_type}_generation",
+                target=target_label,
+                provider=str(config.provider),
+                model=str(getattr(llm, "model_name", getattr(llm, "model", config.provider)) if llm else config.provider),
+                prompt_tokens=stream_usage.get("prompt_tokens", 0),
+                completion_tokens=stream_usage.get("completion_tokens", 0),
+                total_tokens=stream_usage.get("total_tokens", 0),
+                token_source=stream_usage.get("token_source", "estimated"),
+                duration_ms=duration_ms,
+            )
+        else:
+            recorded_usage = token_observability.record_execution(
+                operation=f"{doc_type}_generation",
+                target=target_label,
+                provider="heuristic",
+                model="deterministic",
+                prompt_tokens=0,
+                completion_tokens=0,
+                total_tokens=0,
+                token_source="none",
+                duration_ms=duration_ms,
+            )
+
+        yield {
+            "type": "token_usage",
+            "data": recorded_usage,
+            "timestamp": now_str(),
+        }
+
         yield {
             "type": "complete",
             "resume": verified_resume.model_dump(),
             "html": rendered_html,
             "audit": audit_report.model_dump(),
             "score_report": score_report,
+            "token_usage": recorded_usage,
+            "content_safety": safety_report,
             "timestamp": now_str(),
         }
 
@@ -531,15 +785,15 @@ class GeneratorChain:
             "Python", "FastAPI", "Node.js", "REST APIs", "GraphQL", "LangChain", "LangGraph",
             "RAG", "Streaming", "State Management", "NgRx", "Redux", "Cypress", "Playwright", "Karma", "Jest",
             "Docker", "Docker Compose", "Linux", "Kubernetes", "CI/CD", "Azure", "AWS", "GCP", "Webpack", "Vite", "Grunt", "Gulp",
-            "Accessibility", "WCAG", "Performance", "Web Vitals", "Optimization", "SaaS",
+            "Accessibility", "WCAG", "Performance", "Web Vitals", "Optimization", "SaaS", "Figma",
             "Tailwind", "SCSS", "HTML5", "CSS3", "Git",
             # Core Web & API Standards
             "AJAX", "JSON", "HTML", "CSS", "RESTful APIs", "REST API Integration", "Web Services", "Web Services Platforms",
-            "Responsive Web Design", "Cross-browser Compatibility", "DOM", "Angular 21+", "Angular 20+",
+            "Responsive Design", "Responsive Web Design", "Cross-browser Compatibility", "DOM", "Angular 21+", "Angular 20+",
             # Testing & Quality
             "Unit Testing", "Test Automation", "TDD", "Integration Testing", "E2E Testing",
             # Methodologies & Engineering Practices
-            "Agile", "Scrum", "Agile (Scrum)", "Code Reviews", "Work Estimation", "Program Planning",
+            "Agile", "Scrum", "Agile (Scrum)", "Code Reviews", "Work Estimation", "Program Planning", "Mentoring",
             # Architecture & Computer Science Fundamentals
             "Data Structures", "Algorithms", "Design Patterns", "High Level Design", "Low Level Design",
             "Object-Oriented Programming", "OOP", "Reusable Components", "Reusable Component Design",
@@ -590,10 +844,23 @@ class GeneratorChain:
                         if formatted.lower() not in [f.lower() for f in found_tech]:
                             found_tech.append(formatted)
 
-        # Specific domain concepts with variations
+        # Specific domain concepts & noisy job-board copy variations (e.g., "reacta ngular oops J avascript", "end to end")
         if re.search(r"\bdata[- ](?:driven\s+)?visualizations?\b|\bvisualizations?\b", lower_job):
             if not any("data visualization" in f.lower() for f in found_tech):
                 found_tech.append("Data Visualization")
+        noisy_aliases = [
+            (r"\breact(?:a)?\b", "React"),
+            (r"(?:\b|a)\s*ngular\b", "Angular"),
+            (r"\boops?\b", "OOP"),
+            (r"\bj\s*avascript\b", "JavaScript"),
+            (r"\b(?:end[- ]to[- ]end|e2e)\b", "E2E Testing"),
+            (r"(?:\btest[^.\n]{0,40}\bunit\b|\bunit\b[^.\n]{0,40}\btest)", "Unit Testing"),
+            (r"\bmentor(?:ing)?\b", "Mentoring"),
+        ]
+        for pat_alias, canonical in noisy_aliases:
+            if canonical and re.search(pat_alias, lower_job):
+                if canonical.lower() not in [f.lower() for f in found_tech]:
+                    found_tech.append(canonical)
 
         # 1. Company Extraction
         company = None
@@ -648,7 +915,17 @@ class GeneratorChain:
                     if 1 < len(cand) <= 40 and len(cand.split()) <= 4:
                         company = cand
 
-        # Priority 1b: "<Company> is building / developing / creating..." (also handles concatenated headings like 'stackPromptwatch is building')
+        # Priority 1b: "Who are we?<Company> is ..." or "<Company> is building / developing / creating..."
+        if not company:
+            who_match = re.search(
+                r"(?:Who are we\??|About us\??)\s*([A-Z][A-Za-z0-9\.\-&]{1,35})\s+is\b",
+                job_text,
+            )
+            if who_match:
+                cand = who_match.group(1).strip()
+                if cand.lower() not in {"it", "this", "that", "here", "there", "which", "who", "our", "the", "we"}:
+                    company = cand
+
         if not company:
             building_match = re.search(
                 r"(?:^|[\n\.\?!:\s]|[a-z])([A-Z][A-Za-z0-9\.\-&]{1,35})\s+is\s+(?:building|developing|creating|revolutionizing|on a mission|the leading|a leading)\b",
@@ -744,14 +1021,23 @@ class GeneratorChain:
         # 3. Role Extraction
         role = target_title
         if not role:
-            # Check opening lines for concise role headlines e.g. "Senior Frontend Angular", "Lead React Developer"
-            for line in job_text.splitlines()[:6]:
-                line_clean = line.strip().strip("—–-|:•,; \t\n")
+            # Normalize concatenated job-board headers & common typos in opening text
+            normalized_head = re.sub(r"([a-z])([A-Z])", r"\1 \2", job_text[:600])
+            normalized_head = re.sub(r"(?i)\bfronetend\b|\bfrontned\b", "Frontend", normalized_head)
+            normalized_head = re.sub(r"(?i)\bjob\s*id\b.*$", "", normalized_head, flags=re.MULTILINE)
+
+            # Check opening lines for concise role headlines e.g. "Technical Lead - Frontend", "Senior Frontend Angular"
+            for line in normalized_head.splitlines()[:6]:
+                line_clean = re.sub(r"(?i)\bposted\s+\d+.*$|\b\d+\s*y\s*[-–]\s*\d+\s*y.*$", "", line)
+                line_clean = line_clean.strip().strip("—–-|:•,; \t\n")
                 if not line_clean:
                     continue
-                if re.match(r"(?i)^(?:Senior|Staff|Lead|Principal|Junior|Mid|Head of)?\s*(?:Frontend|Front-end|Backend|Back-end|Full\s*Stack|Software|UI/UX|UI|Web|Platform|Embedded|Mobile)?\s*(?:Angular|React|Vue|\.NET|Java|Python)?\s*(?:Engineer|Developer|Architect|Lead)?$", line_clean):
+                if re.match(
+                    r"(?i)^(?:(?:Technical|Tech|Engineering|Frontend|UI)\s+Lead(?:\s*[-–—:/]\s*(?:Frontend|Front-end|Backend|Back-end|Full\s*Stack|UI|Web|Mobile|Platform))?|(?:Senior|Staff|Lead|Principal|Junior|Mid|Head of)?\s*(?:Frontend|Front-end|Backend|Back-end|Full\s*Stack|Software|UI/UX|UI|Web|Platform|Embedded|Mobile)?\s*(?:Angular|React|Vue|\.NET|Java|Python)?\s*(?:Engineer|Developer|Architect|Lead)?)$",
+                    line_clean,
+                ):
                     if len(line_clean.split()) >= 2 and any(t in line_clean.lower() for t in ["engineer", "developer", "architect", "lead", "frontend", "backend", "full stack", "angular", "react", "software"]):
-                        cand_role = line_clean
+                        cand_role = re.sub(r"\s*[-–—]\s*", " - ", line_clean)
                         if cand_role.lower().endswith("angular") or cand_role.lower().endswith("react"):
                             cand_role = f"{cand_role} Engineer"
                         role = cand_role
@@ -759,11 +1045,14 @@ class GeneratorChain:
 
             if not role:
                 role_match = re.search(
-                    r"((?:Senior|Staff|Lead|Principal|Junior|Mid|Head of)?\s*(?:Frontend|Front-end|Backend|Back-end|Full\s*Stack|Software(?:\s+Development)?|UI/UX|UI|Web|Platform|Embedded|Firmware|Mobile|iOS|Android|DevOps|Systems)\s*(?:Angular|React|Vue)?\s*(?:Engineer|Developer|Architect|Lead))",
-                    job_text,
+                    r"((?:Technical|Tech|Engineering)\s+Lead\s*[-–—:]\s*(?:Frontend|Front-end|Backend|Back-end|Full\s*Stack|UI|Web|Mobile|Platform)|(?:Senior|Staff|Lead|Principal|Junior|Mid|Head of)?\s*(?:Frontend|Front-end|Backend|Back-end|Full\s*Stack|Software(?:\s+Development)?|UI/UX|UI|Web|Platform|Embedded|Firmware|Mobile|iOS|Android|DevOps|Systems)\s*(?:Angular|React|Vue)?\s*(?:Engineer|Developer|Architect|Lead))",
+                    normalized_head + "\n" + job_text,
                     re.I,
                 )
-                role = role_match.group(1).strip() if role_match else "Senior Frontend Engineer"
+                if role_match:
+                    role = re.sub(r"\s*[-–—]\s*", " - ", role_match.group(1).strip())
+                else:
+                    role = "Senior Frontend Engineer"
         role = format_job_title(role)
 
         # 4. Domain Competency Inference for Short Headlines
@@ -1176,16 +1465,177 @@ class GeneratorChain:
             overall_status="PASSED",
         )
 
+    def _scan_regions_in_text(self, text: str) -> Dict[str, int]:
+        """Scores regional signals (us, europe, india) in a job description or web research snippet."""
+        if not text:
+            return {}
+        counts: Dict[str, int] = {}
+        for region, patterns in self._REGION_SIGNAL_PATTERNS.items():
+            score = 0
+            for pat in patterns:
+                hits = re.findall(pat, text, flags=re.IGNORECASE)
+                if hits:
+                    score += min(3, len(hits))
+            for pat in self._REGION_CASE_SENSITIVE_PATTERNS.get(region, []):
+                hits = re.findall(pat, text)
+                if hits:
+                    score += min(3, len(hits))
+            if score > 0:
+                counts[region] = score
+        return counts
+
+    async def resolve_target_region(
+        self,
+        job_input: JobInput,
+        target_company: Optional[str] = None,
+        target_location: Optional[str] = None,
+    ) -> Dict[str, Any]:
+        """
+        Detects target hiring region in strict priority order:
+        1. Explicit user override (us | europe | india | global)
+        2. Direct JD text / location header cues (if unambiguous)
+        3. Live web research on company headquarters & hiring hubs when JD is unclear
+        4. Marks 'ambiguous' or 'unclear' so the UI asks the user to choose
+        """
+        explicit = (getattr(job_input, "target_region", None) or "auto").strip().lower()
+        if explicit in ("us", "europe", "india", "global"):
+            label = self._REGION_TONE_PROFILES[explicit]["label"]
+            return {
+                "region_status": "resolved",
+                "target_region": explicit,
+                "candidate_regions": [explicit],
+                "region_source": "user_selected",
+                "region_reason": f"Using explicitly selected hiring region: {label}.",
+                "web_location_clues": [],
+            }
+
+        job_text = (job_input.job_description or "").strip()
+        if not target_company or not target_location:
+            _, ext_role, ext_comp, ext_loc = self._extract_job_keywords(job_text, job_input.target_title)
+            target_company = target_company or ext_comp
+            target_location = target_location or ext_loc
+        else:
+            ext_role = job_input.target_title or ""
+
+        # Step 2: Check primary header/location line + full JD text
+        loc_scores = self._scan_regions_in_text(target_location or "")
+        if len(loc_scores) == 1:
+            reg = next(iter(loc_scores.keys()))
+            return {
+                "region_status": "resolved",
+                "target_region": reg,
+                "candidate_regions": [reg],
+                "region_source": "jd_location",
+                "region_reason": f"Detected from job location ({target_location}): {self._REGION_TONE_PROFILES[reg]['label']}.",
+                "web_location_clues": [],
+            }
+
+        jd_scores = self._scan_regions_in_text(job_text)
+        if len(jd_scores) == 1:
+            reg = next(iter(jd_scores.keys()))
+            return {
+                "region_status": "resolved",
+                "target_region": reg,
+                "candidate_regions": [reg],
+                "region_source": "jd_text",
+                "region_reason": f"Detected from job specification: {self._REGION_TONE_PROFILES[reg]['label']}.",
+                "web_location_clues": [],
+            }
+
+        # Step 3: Check Web FIRST when JD has no clear single region
+        web_clues: List[str] = []
+        web_scores: Dict[str, int] = dict(jd_scores)
+        if target_company and target_company.lower() not in ("not specified", "target company", "target role"):
+            try:
+                from backend.app.services.agent_config import agent_config_store
+                from backend.app.services.browser_research import browser_research_tool
+
+                if agent_config_store.is_agent_enabled("web_research"):
+                    web_res = await browser_research_tool.research_job_or_company(
+                        query=f"{target_company} headquarters office locations countries",
+                        company=target_company,
+                        role=ext_role,
+                        max_timeout=4.5,
+                    )
+                combined_web = " ".join([
+                    str(web_res.get("summary") or ""),
+                    " ".join(f"{s.get('title', '')} {s.get('snippet', '')}" for s in (web_res.get("sources") or [])[:3]),
+                ])
+                web_clues = [
+                    str(s.get("snippet") or s.get("title") or "")[:160]
+                    for s in (web_res.get("sources") or [])[:2]
+                    if s.get("snippet") or s.get("title")
+                ]
+                found_web = self._scan_regions_in_text(combined_web)
+                for reg, val in found_web.items():
+                    web_scores[reg] = web_scores.get(reg, 0) + val
+            except Exception:
+                pass
+
+        # If web research isolated ONE clear region and JD itself wasn't conflicted
+        if len(web_scores) == 1 and len(jd_scores) <= 1:
+            reg = next(iter(web_scores.keys()))
+            src = "web_research" if not jd_scores else "jd_text"
+            return {
+                "region_status": "resolved",
+                "target_region": reg,
+                "candidate_regions": [reg],
+                "region_source": src,
+                "region_reason": f"Identified {self._REGION_TONE_PROFILES[reg]['label']} for {target_company or 'target company'} via live web research.",
+                "web_location_clues": web_clues,
+            }
+
+        # Multiple conflicting regions found (e.g., global hub in US, Europe, and India)
+        if len(web_scores) >= 2:
+            ordered = sorted(web_scores.keys(), key=lambda r: web_scores[r], reverse=True)
+            labels = ", ".join(self._REGION_TONE_PROFILES[r]["label"] for r in ordered)
+            return {
+                "region_status": "ambiguous",
+                "target_region": ordered[0],
+                "candidate_regions": ordered,
+                "region_source": "web_research" if not jd_scores else "jd_text",
+                "region_reason": f"Multiple hiring locations/regions detected ({labels}). Please choose which regional tone to tailor for.",
+                "web_location_clues": web_clues,
+            }
+
+        # Step 4: Still unclear after JD + Web lookup -> ask user cleanly
+        return {
+            "region_status": "unclear",
+            "target_region": "global",
+            "candidate_regions": ["us", "europe", "india", "global"],
+            "region_source": "unresolved",
+            "region_reason": (
+                f"Could not conclusively identify a hiring region for {target_company or 'this role'} from the job text or web search. "
+                "Select a target region so the tone matches local hiring expectations."
+            ),
+            "web_location_clues": web_clues,
+        }
+
     def preflight_check(self, job_input: JobInput, base_resume: ResumeData) -> PreflightReport:
         """
         Fast preflight evaluation to detect role/competency mismatch before generation stream begins.
         Enables Human-in-the-Loop decision flow when candidate skills and job requirements diverge.
         """
         job_text = (job_input.job_description or "").strip()
-        keywords, target_role, target_company, _ = self._extract_job_keywords(
+        keywords, target_role, target_company, target_location = self._extract_job_keywords(
             job_text, job_input.target_title
         )
         audit = self._perform_competency_audit(base_resume, keywords, target_role)
+
+        # Synchronous region quick check without web call
+        explicit = (getattr(job_input, "target_region", None) or "auto").strip().lower()
+        if explicit in ("us", "europe", "india", "global"):
+            reg_status, reg_val, reg_cands, reg_src, reg_reason = "resolved", explicit, [explicit], "user_selected", f"Selected region: {explicit}"
+        else:
+            sc = self._scan_regions_in_text(f"{target_location or ''} {job_text}")
+            if len(sc) == 1:
+                r = next(iter(sc.keys()))
+                reg_status, reg_val, reg_cands, reg_src, reg_reason = "resolved", r, [r], "jd_text", f"Detected from JD: {self._REGION_TONE_PROFILES[r]['label']}"
+            elif len(sc) >= 2:
+                ordered = sorted(sc.keys(), key=lambda r: sc[r], reverse=True)
+                reg_status, reg_val, reg_cands, reg_src, reg_reason = "ambiguous", ordered[0], ordered, "jd_text", "Multiple hiring regions detected in JD."
+            else:
+                reg_status, reg_val, reg_cands, reg_src, reg_reason = "unclear", "global", ["us", "europe", "india", "global"], "unresolved", "Target region unclear from JD."
 
         if audit.is_low_match:
             missing_preview = ", ".join(audit.unmatched_skills[:4]) if audit.unmatched_skills else "target requirements"
@@ -1206,7 +1656,31 @@ class GeneratorChain:
             unmatched_skills=audit.unmatched_skills,
             transferable_skills=audit.transferable_skills,
             message=msg,
+            region_status=reg_status,
+            target_region=reg_val,
+            candidate_regions=reg_cands,
+            region_source=reg_src,
+            region_reason=reg_reason,
+            web_location_clues=[],
         )
+
+    async def preflight_check_async(self, job_input: JobInput, base_resume: ResumeData) -> PreflightReport:
+        """Async preflight that checks JD match AND performs Web-first regional disambiguation when unclear."""
+        report = self.preflight_check(job_input, base_resume)
+        job_text = (job_input.job_description or "").strip()
+        _, _, target_company, target_location = self._extract_job_keywords(job_text, job_input.target_title)
+        reg_info = await self.resolve_target_region(
+            job_input,
+            target_company=target_company,
+            target_location=target_location,
+        )
+        report.region_status = reg_info["region_status"]
+        report.target_region = reg_info["target_region"]
+        report.candidate_regions = reg_info["candidate_regions"]
+        report.region_source = reg_info["region_source"]
+        report.region_reason = reg_info["region_reason"]
+        report.web_location_clues = reg_info.get("web_location_clues") or []
+        return report
 
     async def _stream_heuristic_alignment(
         self,
@@ -1217,6 +1691,7 @@ class GeneratorChain:
         doc_type: str = "resume",
         company_research: Optional[Dict[str, Any]] = None,
         human_guidance: Optional[Dict[str, Any]] = None,
+        target_region: str = "global",
     ) -> AsyncGenerator[Dict, None]:
         """Paced real-time reasoning stream for deterministic alignment engine."""
         now_str = lambda: datetime.now().strftime("%H:%M:%S")
@@ -1259,6 +1734,7 @@ class GeneratorChain:
             doc_type=doc_type,
             company_research=company_research,
             human_guidance=human_guidance,
+            target_region=target_region,
         )
         yield {"type": "heuristic_complete", "resume": tailored}
 
@@ -1525,32 +2001,61 @@ class GeneratorChain:
                 for k in ["react", "component-based", "frontend frameworks"]
             )
             if has_react_req:
-                if any(r in h_low for r in ["decomposed high-level architecture", "reusable ui and widget libraries"]):
+                if any(r in h_low for r in ["decomposed high-level architecture", "reusable ui and widget libraries", "shared widget and ui libraries"]):
                     if "react" not in clean_h.lower():
                         clean_h = re.sub(
-                            r"(?i)reusable ui and widget libraries",
+                            r"(?i)(?:reusable ui and widget|shared widget and ui) libraries",
                             "reusable component libraries and shared UI frameworks (Angular & React component architecture principles)",
                             clean_h
                         )
 
             tailored.append(clean_h)
 
-        # Sort so the most aligned bullet points appear first
-        def _score_highlight(h: str) -> int:
-            h_low = h.lower()
-            score = sum(1 for m in audit.direct_matches if m.lower() in h_low)
-            # Prioritize visualization highlights if requested
-            if any(k in direct_matches_low for k in ["echarts", "highcharts", "data visualization", "dashboards", "charts"]):
-                if any(v in h_low for v in ["highcharts", "echarts", "visualization", "dashboard"]):
-                    score += 6
-            # Prioritize technical leadership / architecture if requested
-            if any(k in direct_matches_low for k in ["technical leadership", "architecture", "lead", "architectural", "mentoring"]):
-                if any(l in h_low for l in ["technical leadership", "architected", "spearheaded", "ownership", "governance"]):
-                    score += 4
-            return score
-
-        scored = sorted(tailored, key=_score_highlight, reverse=True)
+        # Sort so the most aligned bullet points appear first (with regional tone weighting)
+        scored = sorted(
+            tailored,
+            key=lambda h: self._score_highlight_relevance(h, audit, target_region=getattr(self, "_active_region_ctx", "global")),
+            reverse=True,
+        )
         return scored
+
+    @staticmethod
+    def _score_highlight_relevance(
+        h: str,
+        audit: AlignmentReport,
+        keywords: Optional[List[str]] = None,
+        target_region: str = "global",
+    ) -> int:
+        """Scores an experience bullet by alignment with JD competencies and core frameworks."""
+        h_low = h.lower()
+        direct_matches_low = {m.lower() for m in (audit.direct_matches or [])}
+        all_req_low = direct_matches_low | {k.lower() for k in (keywords or [])}
+        score = sum(1 for m in (audit.direct_matches or []) if m.lower() in h_low)
+        for kw in (keywords or []):
+            kw_low = kw.lower()
+            if kw_low not in direct_matches_low and kw_low in h_low:
+                score += 1
+        # Prioritize primary JD frameworks explicitly requested (e.g. React, Angular, TypeScript)
+        for fw in ["react", "angular", "vue", "next.js", "nextjs", "typescript"]:
+            if fw in all_req_low and re.search(rf"\b{re.escape(fw)}\b", h_low):
+                score += 6
+        # Prioritize AI / RAG / LangChain highlights when JD involves AI or agents
+        if any(k in all_req_low or "ai" in k or "rag" in k or "agent" in k or "langchain" in k for k in all_req_low):
+            if any(a in h_low for a in ["langchain", "rag", "ai-powered", "ai ", "llm", "agent"]):
+                score += 6
+        # Prioritize visualization highlights if requested
+        if any(k in all_req_low for k in ["echarts", "highcharts", "data visualization", "dashboards", "charts"]):
+            if any(v in h_low for v in ["highcharts", "echarts", "visualization", "dashboard"]):
+                score += 6
+        # Prioritize technical leadership / architecture / design systems if requested
+        if any(k in all_req_low for k in ["technical leadership", "architecture", "lead", "architectural", "mentoring", "design systems"]):
+            if any(l in h_low for l in ["technical leadership", "architected", "spearheaded", "ownership", "governance", "shared widget", "design systems", "scalable"]):
+                score += 4
+        # Regional taste boost (US = metrics/velocity, Europe = quality/accessibility/collaboration, India = scale/migrations/leadership)
+        reg_terms = GeneratorChain._REGION_TONE_PROFILES.get(target_region, {}).get("bullet_boost_terms") or []
+        if reg_terms:
+            score += min(4, sum(1 for rt in reg_terms if rt in h_low))
+        return score
 
     @staticmethod
     def _get_seniority_tier(title: Optional[str]) -> Tuple[int, Set[str]]:
@@ -1699,11 +2204,13 @@ class GeneratorChain:
         doc_type: str = "resume",
         company_research: Optional[Dict[str, Any]] = None,
         human_guidance: Optional[Dict[str, Any]] = None,
+        target_region: str = "global",
     ) -> ResumeData:
         """
         High-precision deterministic alignment that reframes summary and elevates matching highlights
-        without altering authentic facts, companies, or dates.
+        according to target regional hiring tone without altering authentic facts, companies, or dates.
         """
+        self._active_region_ctx = target_region or "global"
         guidance = human_guidance or {}
         strategy = guidance.get("strategy")
         notes = (guidance.get("candidate_notes") or "").strip()
@@ -1752,6 +2259,24 @@ class GeneratorChain:
                     f"Deep technical mastery across {top_matches}.{achieve_phrase} "
                     f"Substantial experience collaborating with {collab_scope}. "
                     f"Adept at technical governance, cross-functional mentoring, and executing production-grade architecture."
+                )
+            elif target_region == "us":
+                tailored_summary = (
+                    f"High-impact {summary_role} {years_phrase} proven track record shipping scalable web applications "
+                    f"and driving measurable engineering outcomes{leadership_phrase}{viz_phrase}{target_alignment_clause}{company_phrase}. "
+                    f"Core stack: {top_matches}.{achieve_phrase} Built for high ownership, fast iteration, and production reliability."
+                )
+            elif target_region == "europe":
+                tailored_summary = (
+                    f"Detail-oriented {summary_role} {years_phrase} experience crafting maintainable, accessible, and well-tested "
+                    f"enterprise web architectures{leadership_phrase}{viz_phrase}{target_alignment_clause}{company_phrase}. "
+                    f"Core expertise in {top_matches}.{achieve_phrase} Proven collaborating closely with {collab_scope} on clean, sustainable codebases."
+                )
+            elif target_region == "india":
+                tailored_summary = (
+                    f"Accomplished {summary_role} {years_phrase} hands-on technical leadership architecting enterprise-scale platforms, "
+                    f"major framework modernizations, and modular UI systems{leadership_phrase}{viz_phrase}{target_alignment_clause}{company_phrase}. "
+                    f"Deep mastery across {top_matches}.{achieve_phrase} Experienced mentoring teams and governing end-to-end production delivery."
                 )
             else:
                 tailored_summary = (
@@ -1836,14 +2361,24 @@ class GeneratorChain:
             )
             new_skills[cat] = sorted_skills
 
-        # Re-prioritize and emphasize experience highlights
+        new_skills = self._rearrange_skills_for_jd(new_skills, audit)
+        # Re-prioritize and emphasize experience highlights (and auto-populate verified skill_descriptions)
         new_experience: List[ExperienceItem] = []
         base_all_skills = [s.lower() for cat_s in base.skills.values() for s in cat_s]
         for exp in base.experience:
             sorted_highlights = self._tailor_experience_highlights(exp, audit, target_role, base)
+            sorted_highlights = self._inject_company_skill_tasks(
+                sorted_highlights,
+                exp,
+                audit,
+                target_role,
+            )
             # Add executive scope and environment when in CV mode
             scope = getattr(exp, "scope", None)
-            techs = getattr(exp, "technologies", None) or []
+            techs = sorted(
+                list(getattr(exp, "technologies", None) or []),
+                key=lambda t: 0 if any(m in t.lower() or t.lower() in m for m in matched_set) else 1,
+            )
             if doc_type == "cv" and not scope:
                 first_hl = sorted_highlights[0] if sorted_highlights else "delivering enterprise software solutions"
                 clean_hl = first_hl.rstrip(".")
@@ -1861,7 +2396,8 @@ class GeneratorChain:
                     location=exp.location,
                     highlights=sorted_highlights,
                     scope=scope if doc_type == "cv" else getattr(exp, "scope", None),
-                    technologies=techs if doc_type == "cv" else getattr(exp, "technologies", []),
+                    technologies=techs if doc_type == "cv" else list(getattr(exp, "technologies", []) or []),
+                    skill_descriptions=dict(getattr(exp, "skill_descriptions", None) or {}),
                 )
             )
 
@@ -1936,6 +2472,7 @@ class GeneratorChain:
             document_type="cv" if doc_type == "cv" else "resume",
             target_role=target_role,
             target_company=company,
+            target_region=target_region,
             why_company=why_company,
             why_fit=why_fit,
             company_research=company_research,
@@ -2191,6 +2728,10 @@ class GeneratorChain:
             except Exception:
                 pass
 
+        t0 = time.perf_counter()
+        llm_res_obj = None
+        llm_prompt_str = ""
+        llm_raw_out = ""
         note_text = ""
         llm = self._get_llm(config) if config else None
         if llm:
@@ -2232,11 +2773,14 @@ class GeneratorChain:
                     f"CANDIDATE LINKEDIN: {base_resume.linkedin or ''}\n"
                     f"CANDIDATE PORTFOLIO: {getattr(base_resume, 'portfolio', '') or ''}\n"
                 )
+                llm_prompt_str = f"{system_prompt}\n{user_msg}"
                 res = await asyncio.wait_for(
                     llm.ainvoke([SystemMessage(content=system_prompt), HumanMessage(content=user_msg)]),
                     timeout=3.0,
                 )
+                llm_res_obj = res
                 raw_res = (res.content if hasattr(res, "content") else str(res)).strip()
+                llm_raw_out = raw_res
                 raw_res = re.sub(r"^```(?:text|markdown)?\s*", "", raw_res)
                 raw_res = re.sub(r"\s*```$", "", raw_res).strip()
                 if len(raw_res.split()) >= 80:
@@ -2254,8 +2798,26 @@ class GeneratorChain:
                 human_guidance=job_input.human_guidance,
             )
 
+        from backend.app.services.content_screening import content_screening_agent
+
+        note_text, safety_report = await content_screening_agent.screen_text(
+            note_text,
+            operation="hiring_note",
+            target=f"{target_company or 'Target'} — {target_role}",
+            llm=llm,
+        )
         words = len(note_text.split())
         chars = len(note_text)
+        usage = self._record_token_usage(
+            operation="hiring_note",
+            target=f"{target_company or 'Target'} — {target_role}",
+            llm=llm if llm_res_obj is not None else None,
+            config=config,
+            prompt_text=llm_prompt_str,
+            output_text=llm_raw_out,
+            response_obj=llm_res_obj,
+            duration_ms=int((time.perf_counter() - t0) * 1000),
+        )
         return {
             "success": True,
             "note": note_text,
@@ -2263,7 +2825,55 @@ class GeneratorChain:
             "target_role": target_role,
             "word_count": words,
             "char_count": chars,
+            "token_usage": usage,
+            "content_safety": safety_report,
         }
+
+    @staticmethod
+    def _record_token_usage(
+        operation: str,
+        target: str,
+        llm: Any,
+        config: Optional[LLMConfig],
+        prompt_text: str = "",
+        output_text: str = "",
+        response_obj: Any = None,
+        stream_chunks: Optional[List[Any]] = None,
+        duration_ms: int = 0,
+    ) -> Dict[str, Any]:
+        from backend.app.services.token_observability import extract_llm_token_usage, token_observability
+
+        if llm is None:
+            return token_observability.record_execution(
+                operation=operation,
+                target=target,
+                provider="heuristic",
+                model="deterministic",
+                prompt_tokens=0,
+                completion_tokens=0,
+                total_tokens=0,
+                token_source="none",
+                duration_ms=duration_ms,
+            )
+        usage = extract_llm_token_usage(
+            prompt_text=prompt_text,
+            output_text=output_text,
+            response_obj=response_obj,
+            stream_chunks=stream_chunks,
+        )
+        provider_name = getattr(config, "provider", "auto") if config else "auto"
+        model_name = str(getattr(llm, "model_name", getattr(llm, "model", provider_name)))
+        return token_observability.record_execution(
+            operation=operation,
+            target=target,
+            provider=str(provider_name),
+            model=model_name,
+            prompt_tokens=usage["prompt_tokens"],
+            completion_tokens=usage["completion_tokens"],
+            total_tokens=usage["total_tokens"],
+            token_source=usage["token_source"],
+            duration_ms=duration_ms,
+        )
 
     async def rephrase_bullet(
         self,
@@ -2280,6 +2890,10 @@ class GeneratorChain:
         if not raw_text:
             return {"success": False, "error": "Bullet text is empty.", "rephrased": ""}
 
+        t0_rephrase = time.perf_counter()
+        llm_res_obj = None
+        llm_prompt_str = ""
+        llm_raw_out = ""
         rephrased = ""
         provider_used = "deterministic"
         llm = self._get_llm(config) if config else self._get_llm(LLMConfig(provider="auto"))
@@ -2306,11 +2920,14 @@ class GeneratorChain:
                 context_str = f"Context ({', '.join(context_parts)})\n" if context_parts else ""
                 user_msg = f"{context_str}Draft bullet:\n{raw_text}\n\nRewritten professional bullet:"
 
+                llm_prompt_str = f"{system_prompt}\n{user_msg}"
                 res = await asyncio.wait_for(
                     llm.ainvoke([SystemMessage(content=system_prompt), HumanMessage(content=user_msg)]),
                     timeout=12.0,
                 )
+                llm_res_obj = res
                 cand = (res.content if hasattr(res, "content") else str(res)).strip()
+                llm_raw_out = cand
                 cand = re.sub(r"^```(?:text|markdown)?\s*", "", cand)
                 cand = re.sub(r"\s*```$", "", cand).strip()
                 # Take first non-empty line, strip bullet prefixes and surrounding quotes
@@ -2326,21 +2943,651 @@ class GeneratorChain:
                 rephrased = ""
 
         if not rephrased:
-            # Deterministic professional cleanup fallback
-            cleaned = re.sub(r"\s+", " ", raw_text.lstrip("-•* ")).strip()
-            cleaned = re.sub(r"^i\s+", "", cleaned, flags=re.IGNORECASE)
-            cleaned = re.sub(r"\blegacy Application\b", "legacy applications", cleaned)
-            cleaned = re.sub(r"\bmultiple legacy application\b", "multiple legacy applications", cleaned, flags=re.IGNORECASE)
-            if cleaned:
-                cleaned = cleaned[0].upper() + cleaned[1:]
-                if not cleaned.endswith((".", "!", "?")):
-                    cleaned += "."
-            rephrased = cleaned
+            rephrased = self._polish_single_bullet_deterministic(raw_text)
 
+        from backend.app.services.content_screening import content_screening_agent
+
+        rephrased, safety_report = await content_screening_agent.screen_text(
+            rephrased,
+            operation="bullet_rephrase",
+            target=company or role or raw_text[:45],
+            llm=llm,
+        )
+        usage = self._record_token_usage(
+            operation="bullet_rephrase",
+            target=company or role or raw_text[:45],
+            llm=llm if provider_used != "deterministic" else None,
+            config=config,
+            prompt_text=llm_prompt_str,
+            output_text=llm_raw_out,
+            response_obj=llm_res_obj,
+            duration_ms=int((time.perf_counter() - t0_rephrase) * 1000),
+        )
         return {
             "success": True,
             "rephrased": rephrased,
             "provider": provider_used,
+            "token_usage": usage,
+            "content_safety": safety_report,
+        }
+
+    @staticmethod
+    def _polish_single_bullet_deterministic(raw_text: str) -> str:
+        """Deterministically cleans grammar, passive openers, typos, and trailing punctuation."""
+        cleaned = re.sub(r"\s+", " ", (raw_text or "").lstrip("-•* ")).strip()
+        if not cleaned:
+            return ""
+        cleaned = re.sub(r"^i\s+", "", cleaned, flags=re.IGNORECASE)
+        replacements = [
+            (r"^Creating\b", "Created"),
+            (r"^Architecting and developing\b", "Architected and developed"),
+            (r"^Architecting\b", "Architected"),
+            (r"^Building\b", "Built"),
+            (r"^Developing\b", "Developed"),
+            (r"^Designing\b", "Designed"),
+            (r"^Leading\b", "Led"),
+            (r"^Lead\b", "Led"),
+            (r"^Worked on\b", "Engineered"),
+            (r"^Responsible for\b", "Owned"),
+            (r"\bmultiple legacy application\b", "multiple legacy applications"),
+            (r"\blegacy Application\b", "legacy applications"),
+            (r"\bhighcharts\b", "Highcharts"),
+            (r"\becharts\b", "eCharts"),
+            (r"\bcollge\b", "College"),
+        ]
+        for pat, rep in replacements:
+            cleaned = re.sub(pat, rep, cleaned)
+        # Strip trailing low-signal filler phrases that pad bullet verbosity without adding facts
+        cleaned = re.sub(
+            r",?\s*(?:enabling faster delivery across multiple teams|ensuring production-grade delivery standards|and lowering long-term maintenance overhead|supporting more frequent,\s*stable releases)\.?\s*$",
+            "",
+            cleaned,
+            flags=re.IGNORECASE,
+        ).strip(" ,;—–-")
+        if cleaned:
+            cleaned = cleaned[0].upper() + cleaned[1:]
+            if not cleaned.endswith((".", "!", "?")):
+                cleaned += "."
+        return cleaned
+
+    @staticmethod
+    def _inject_company_skill_tasks(
+        highlights: List[str],
+        exp: ExperienceItem,
+        audit: Optional[AlignmentReport],
+        target_role: str = "",
+        keywords: Optional[List[str]] = None,
+    ) -> List[str]:
+        """Auto-populates verified technical tasks from company skill_descriptions when matched to the JD."""
+        skill_desc_map = getattr(exp, "skill_descriptions", None) or {}
+        if not skill_desc_map:
+            return list(highlights)
+        req_terms: List[str] = []
+        if audit and audit.direct_matches:
+            req_terms.extend([m.lower() for m in audit.direct_matches if m])
+        if keywords:
+            req_terms.extend([k.lower() for k in keywords if k])
+        if target_role:
+            req_terms.extend(re.findall(r"[a-z0-9.+#-]+", target_role.lower()))
+
+        result = list(highlights)
+        combined_low = " ".join(result).lower()
+        for skill_name, task_desc in skill_desc_map.items():
+            clean_task = (task_desc or "").strip()
+            clean_skill = (skill_name or "").strip()
+            if not clean_task or not clean_skill:
+                continue
+            skill_low = clean_skill.lower()
+            skill_pat = re.compile(rf"\b{re.escape(skill_low)}\b", re.IGNORECASE)
+            is_requested = any(skill_low == r or skill_pat.search(r) for r in req_terms) if req_terms else True
+            already_covered = bool(skill_pat.search(combined_low)) or clean_task.lower() in combined_low
+            if is_requested and not already_covered:
+                result.insert(min(1, len(result)), clean_task if clean_task.endswith((".", "!", "?")) else f"{clean_task}.")
+                combined_low = " ".join(result).lower()
+        return result
+
+    def _tighten_generated_resume(
+        self,
+        resume: ResumeData,
+        audit: AlignmentReport,
+        keywords: List[str],
+    ) -> ResumeData:
+        """Reduces verbosity by deduplicating overlapping bullets and tightening long clauses without 1-page cuts."""
+        tightened = resume.model_copy(deep=True)
+        stop_words = {"the", "and", "for", "with", "using", "across", "multiple", "from", "into", "that", "this"}
+
+        def _token_sig(text: str) -> Set[str]:
+            return {t for t in re.findall(r"[a-z0-9+#.-]{3,}", text.lower()) if t not in stop_words}
+
+        if tightened.summary:
+            sentences = [s.strip() for s in re.split(r"(?<=[.!?])\s+", re.sub(r"\s+", " ", tightened.summary.strip())) if s.strip()]
+            if len(sentences) > 3:
+                tightened.summary = " ".join(sentences[:3])
+
+        caps = [7, 4, 3]
+        for idx, exp in enumerate(tightened.experience):
+            cap = caps[idx] if idx < len(caps) else 3
+            cleaned_list: List[str] = []
+            sigs: List[Set[str]] = []
+            # Rank first so stronger / JD-aligned bullets win deduplication
+            ranked = sorted(
+                enumerate(exp.highlights or []),
+                key=lambda pair: (self._score_highlight_relevance(pair[1], audit, keywords), -pair[0]),
+                reverse=True,
+            )
+            picked: List[Tuple[int, str]] = []
+            for orig_i, raw_h in ranked:
+                polished = self._polish_single_bullet_deterministic(raw_h)
+                if not polished:
+                    continue
+                if len(polished) > 195:
+                    polished = self._compact_bullet_text(polished, max_chars=195)
+                sig = _token_sig(polished)
+                is_dup = any(
+                    sig and prev_sig and (len(sig & prev_sig) / max(1, min(len(sig), len(prev_sig)))) >= 0.62
+                    for prev_sig in sigs
+                )
+                if is_dup and len(picked) >= min(cap, 3):
+                    continue
+                sigs.append(sig)
+                picked.append((orig_i, polished))
+                if len(picked) >= cap:
+                    break
+            # Preserve relevance order so top JD bullets stay at top
+            cleaned_list = [b for _, b in picked]
+            exp.highlights = cleaned_list
+        return tightened
+
+    @classmethod
+    def _detect_skill_typo(
+        cls,
+        raw_skill: str,
+        reference_skills: Optional[List[str]] = None,
+    ) -> Optional[Dict[str, str]]:
+        """Detects probable misspellings dynamically against user profile skills before calling LLM."""
+        clean = re.sub(r"\s+", " ", (raw_skill or "").strip())
+        if not clean or len(clean) < 4:
+            return None
+        low = clean.lower()
+        compact_in = re.sub(r"[.\-_/\s]+", "", low)
+
+        candidates: List[str] = list(reference_skills or [])
+        if not candidates:
+            try:
+                from backend.app.services.resume_store import resume_store
+                base = resume_store.get_base_resume()
+                for s_list in (base.skills or {}).values():
+                    candidates.extend(s_list or [])
+                for exp in (base.experience or []):
+                    candidates.extend(getattr(exp, "technologies", None) or [])
+            except Exception:
+                candidates = []
+
+        deduped: List[str] = []
+        seen_c: Set[str] = set()
+        for c in candidates:
+            c_clean = str(c).strip()
+            if c_clean and c_clean.lower() not in seen_c:
+                seen_c.add(c_clean.lower())
+                deduped.append(c_clean)
+
+        exact_low = {s.lower(): s for s in deduped}
+        exact_compact = {re.sub(r"[.\-_/\s]+", "", s.lower()): s for s in deduped}
+        if low in exact_low or compact_in in exact_compact:
+            return None
+
+        best_skill = ""
+        best_ratio = 0.0
+        for canon in deduped:
+            canon_low = canon.lower()
+            if abs(len(canon_low) - len(low)) > 4:
+                continue
+            r1 = SequenceMatcher(None, low, canon_low).ratio()
+            canon_compact = re.sub(r"[.\-_/\s]+", "", canon_low)
+            r2 = SequenceMatcher(None, compact_in, canon_compact).ratio()
+            ratio = max(r1, r2)
+            if canon_low[0] == low[0]:
+                ratio += 0.03
+            if ratio > best_ratio:
+                best_ratio = ratio
+                best_skill = canon
+
+        if best_skill and best_ratio >= 0.74:
+            return {
+                "entered_skill": clean,
+                "suggested_skill": best_skill,
+                "typo_message": f'Did you mean "{best_skill}" instead of "{clean}"? Confirm the skill name before researching web + AI technical components.',
+            }
+        return None
+
+    async def _check_skill_typo_with_llm(self, llm: Any, clean_skill: str) -> Optional[Dict[str, str]]:
+        """Uses active AI model to check spelling of unfamiliar skills without any static skill dictionary."""
+        if not llm or len(clean_skill) < 4:
+            return None
+        try:
+            from langchain_core.messages import HumanMessage, SystemMessage
+
+            sys_msg = (
+                "Check if the input technical skill contains a clear spelling typo. "
+                "ONLY flag clear misspellings (e.g. 'Anglar' -> 'Angular', 'Kubernets' -> 'Kubernetes', 'Reakt' -> 'React'). "
+                "Valid acronyms, niche tools, or real library names must return is_typo: false.\n"
+                "Return ONLY JSON: {\"is_typo\": false, \"suggested_skill\": \"\"}"
+            )
+            res = await asyncio.wait_for(
+                llm.ainvoke([SystemMessage(content=sys_msg), HumanMessage(content=f"Skill: {clean_skill}")]),
+                timeout=4.5,
+            )
+            raw = (res.content if hasattr(res, "content") else str(res)).strip()
+            m = re.search(r"\{.*\}", raw, re.DOTALL)
+            if m:
+                parsed = json.loads(m.group(0))
+                suggested = str(parsed.get("suggested_skill") or "").strip()
+                if parsed.get("is_typo") and suggested and suggested.lower() != clean_skill.lower():
+                    return {
+                        "entered_skill": clean_skill,
+                        "suggested_skill": suggested,
+                        "typo_message": f'Did you mean "{suggested}" instead of "{clean_skill}"? Confirm the skill name before researching web + AI technical components.',
+                    }
+        except Exception:
+            pass
+        return None
+
+    async def generate_skill_components(
+        self,
+        skill: str,
+        role: str = "",
+        company: str = "",
+        existing_highlights: Optional[List[str]] = None,
+        existing_technologies: Optional[List[str]] = None,
+        config: Optional[LLMConfig] = None,
+        confirm_spelling: bool = False,
+        check_only: bool = False,
+        use_browser_research: bool = True,
+        force_browser_research: bool = False,
+    ) -> Dict[str, Any]:
+        """Confirms skill spelling dynamically, then combines live browser web research + AI synthesis."""
+        clean_skill = re.sub(r"\s+", " ", (skill or "").strip())
+        if not clean_skill:
+            return {"success": False, "error": "Skill name is required."}
+
+        t0_skill = time.perf_counter()
+        llm = self._get_llm(config) if config else self._get_llm(LLMConfig(provider="auto"))
+
+        if not confirm_spelling:
+            typo = self._detect_skill_typo(clean_skill, reference_skills=existing_technologies)
+            if not typo and llm:
+                typo = await self._check_skill_typo_with_llm(llm, clean_skill)
+            if typo:
+                return {
+                    "success": True,
+                    "needs_confirmation": True,
+                    "possible_typo": True,
+                    "entered_skill": typo["entered_skill"],
+                    "suggested_skill": typo["suggested_skill"],
+                    "typo_message": typo["typo_message"],
+                }
+
+        if check_only:
+            return {
+                "success": True,
+                "needs_confirmation": False,
+                "possible_typo": False,
+                "skill": clean_skill,
+            }
+
+        research_engine = "none"
+        research_sources: List[Dict[str, str]] = []
+        research_summary = ""
+        research_hints: List[str] = []
+
+        if use_browser_research or force_browser_research:
+            try:
+                from backend.app.services.agent_config import agent_config_store
+                from backend.app.services.browser_research import browser_research_tool
+
+                if force_browser_research or agent_config_store.is_agent_enabled("web_research"):
+                    browser_res = await browser_research_tool.research_skill(
+                        clean_skill,
+                        role=role,
+                        company=company,
+                        max_timeout=6.0,
+                    )
+                research_engine = str(browser_res.get("engine_used") or "none")
+                research_sources = list(browser_res.get("sources") or [])
+                research_summary = str(browser_res.get("summary") or "")
+                research_hints = list(browser_res.get("technical_hints") or [])
+            except Exception:
+                pass
+
+        # Dynamic category baseline from user's own taxonomy if available (no hardcoded keyword banks)
+        default_category = "frontendArchitecture"
+        try:
+            from backend.app.services.resume_store import resume_store
+            cats = list((resume_store.get_base_resume().skills or {}).keys())
+            if cats:
+                default_category = cats[0]
+        except Exception:
+            pass
+
+        llm_res_obj = None
+        llm_prompt_str = ""
+        llm_raw_out = ""
+
+        if llm:
+            try:
+                from langchain_core.messages import HumanMessage, SystemMessage
+
+                sys_msg = (
+                    "You are a Principal Technical Resume Architect. Combine LIVE WEB RESEARCH findings with your engineering knowledge "
+                    "to produce a concise, modern conclusion of ATS quick-pointer technical sub-skills/features strictly within the given skill.\n"
+                    "RULES:\n"
+                    "1. 'technical_components': 5 to 7 concise, modern ATS technical sub-skills/capabilities (1–3 words each) synthesized from the live web research AND your knowledge (include modern ecosystem concepts found on the web).\n"
+                    "2. 'achievement_task': ONE concise ATS quick-pointer capability summary line (DO NOT invent metrics/percentages).\n"
+                    "3. 'suggested_category': choose the best matching skill category name.\n"
+                    "4. Output ONLY valid JSON: {\"technical_components\": [...], \"achievement_task\": \"...\", \"suggested_category\": \"...\"}"
+                )
+                sources_txt = "\n".join(
+                    f"- {s.get('title', '')}: {s.get('snippet', '')}"
+                    for s in research_sources[:4]
+                )
+                web_ctx = (
+                    f"\nLIVE WEB SEARCH FINDINGS ({research_engine}):\n{sources_txt}\nExtracted Web Concepts: {', '.join(research_hints)}\n"
+                    if (sources_txt or research_hints)
+                    else "\n(Live web search unavailable; synthesize from AI model engineering knowledge.)\n"
+                )
+                usr_msg = (
+                    f"Skill: {clean_skill}\n"
+                    f"Role Context: {role or 'Software Engineer'}\n"
+                    f"Company Context: {company or 'Technology Team'}"
+                    f"{web_ctx}"
+                )
+                llm_prompt_str = f"{sys_msg}\n{usr_msg}"
+                res = await asyncio.wait_for(
+                    llm.ainvoke([SystemMessage(content=sys_msg), HumanMessage(content=usr_msg)]),
+                    timeout=18.0,
+                )
+                llm_res_obj = res
+                raw = (res.content if hasattr(res, "content") else str(res)).strip()
+                llm_raw_out = raw
+                m = re.search(r"\{.*\}", raw, re.DOTALL)
+                if m:
+                    parsed = json.loads(m.group(0))
+                    comps = [str(c).strip() for c in (parsed.get("technical_components") or []) if str(c).strip()][:7]
+                    task = self._polish_single_bullet_deterministic(str(parsed.get("achievement_task") or "")) or (", ".join(comps) + ".")
+                    cat = str(parsed.get("suggested_category") or default_category).strip()
+                    if comps:
+                        usage = self._record_token_usage(
+                            operation="skill_components",
+                            target=f"{clean_skill} ({company or role or 'Profile'})",
+                            llm=llm,
+                            config=config,
+                            prompt_text=llm_prompt_str,
+                            output_text=llm_raw_out,
+                            response_obj=llm_res_obj,
+                            duration_ms=int((time.perf_counter() - t0_skill) * 1000),
+                        )
+                        model_label = str(getattr(llm, "model_name", getattr(llm, "model", config.provider if config else "auto")))
+                        has_web = research_engine not in ("none", "offline", "") and bool(research_sources or research_hints)
+                        prov_label = f"web+ai ({research_engine} + {model_label})" if has_web else f"ai ({model_label})"
+                        from backend.app.services.content_screening import content_screening_agent
+
+                        screened_fields, safety_report = await content_screening_agent.screen_payload(
+                            {
+                                "technical_components": comps,
+                                "web_hints": research_hints,
+                                "achievement_task": task,
+                                "suggested_category": cat,
+                            },
+                            operation="skill_components",
+                            target=f"{clean_skill} ({company or role or 'Profile'})",
+                            llm=llm,
+                        )
+                        return {
+                            "success": True,
+                            "skill": clean_skill,
+                            "technical_components": screened_fields["technical_components"],
+                            "web_hints": screened_fields["web_hints"],
+                            "achievement_task": screened_fields["achievement_task"],
+                            "suggested_category": screened_fields["suggested_category"],
+                            "provider": prov_label,
+                            "research_engine": research_engine,
+                            "research_sources": research_sources,
+                            "token_usage": usage,
+                            "content_safety": safety_report,
+                        }
+            except Exception:
+                pass
+
+        # Fallback only if LLM unavailable/heuristic: use web research_hints when present
+        fallback_components = list(dict.fromkeys(research_hints))[:6] if research_hints else [clean_skill]
+        fallback_task = ", ".join(fallback_components) + "."
+        has_web = research_engine not in ("none", "offline", "") and bool(research_sources or research_hints)
+        from backend.app.services.content_screening import content_screening_agent
+
+        screened_fb, safety_report = await content_screening_agent.screen_payload(
+            {
+                "technical_components": fallback_components,
+                "web_hints": research_hints,
+                "achievement_task": fallback_task,
+                "suggested_category": default_category,
+            },
+            operation="skill_components",
+            target=f"{clean_skill} ({company or role or 'Profile'})",
+            llm=llm,
+        )
+        usage = self._record_token_usage(
+            operation="skill_components",
+            target=f"{clean_skill} ({company or role or 'Profile'})",
+            llm=None,
+            config=config,
+            duration_ms=int((time.perf_counter() - t0_skill) * 1000),
+        )
+        return {
+            "success": True,
+            "skill": clean_skill,
+            "technical_components": screened_fb["technical_components"],
+            "web_hints": screened_fb["web_hints"],
+            "achievement_task": screened_fb["achievement_task"],
+            "suggested_category": screened_fb["suggested_category"],
+            "provider": f"web ({research_engine})" if has_web else "heuristic",
+            "research_engine": research_engine,
+            "research_sources": research_sources,
+            "token_usage": usage,
+            "content_safety": safety_report,
+        }
+
+    async def format_company_section(
+        self,
+        role: str = "",
+        company: str = "",
+        period: str = "",
+        location: str = "",
+        scope: str = "",
+        highlights: Optional[List[str]] = None,
+        technologies: Optional[List[str]] = None,
+        skill_descriptions: Optional[Dict[str, str]] = None,
+        config: Optional[LLMConfig] = None,
+    ) -> Dict[str, Any]:
+        """Rewrites and reformats a full company section, returning before/after comparison for confirmation."""
+        orig_highlights = [str(h).strip() for h in (highlights or []) if str(h).strip()]
+        orig_techs = [str(t).strip() for t in (technologies or []) if str(t).strip()]
+        orig_scope = (scope or "").strip()
+
+        if not orig_highlights and not orig_scope:
+            return {"success": False, "error": "Company section has no highlights or scope to format."}
+
+        # 1. Derive initial grounded technologies from existing technologies, skill_descriptions, and user's base skills
+        joined_text = " ".join(orig_highlights + [orig_scope] + list((skill_descriptions or {}).values()))
+        suggested_techs: List[str] = list(orig_techs)
+        existing_low = {t.lower() for t in suggested_techs}
+        for sk in (skill_descriptions or {}).keys():
+            if sk.strip() and sk.strip().lower() not in existing_low:
+                suggested_techs.append(sk.strip())
+                existing_low.add(sk.strip().lower())
+        try:
+            from backend.app.services.resume_store import resume_store
+            user_skills = [s for s_list in (resume_store.get_base_resume().skills or {}).values() for s in (s_list or [])]
+        except Exception:
+            user_skills = []
+        for tok in user_skills:
+            if tok and tok.lower() not in existing_low and re.search(rf"\b{re.escape(tok)}\b", joined_text, re.IGNORECASE):
+                suggested_techs.append(tok)
+                existing_low.add(tok.lower())
+
+        # 2. Deterministic tighten & deduplicate baseline
+        stop_words = {"the", "and", "for", "with", "using", "across", "multiple", "from", "into", "that", "this"}
+        det_highlights: List[str] = []
+        seen_sigs: List[Set[str]] = []
+        for h in orig_highlights:
+            polished = self._polish_single_bullet_deterministic(h)
+            if not polished:
+                continue
+            if len(polished) > 185:
+                polished = self._compact_bullet_text(polished, max_chars=185)
+            sig = {t for t in re.findall(r"[a-z0-9+#.-]{3,}", polished.lower()) if t not in stop_words}
+            if len(det_highlights) >= 4 and any(sig and prev and len(sig & prev) / max(1, min(len(sig), len(prev))) >= 0.65 for prev in seen_sigs):
+                continue
+            seen_sigs.append(sig)
+            det_highlights.append(polished)
+
+        formatted_highlights = det_highlights
+        formatted_scope = re.sub(r"\s+", " ", orig_scope).strip()
+        if formatted_scope and not formatted_scope.endswith((".", "!", "?")):
+            formatted_scope += "."
+        provider_used = "deterministic"
+
+        # 3. Optional LLM refinement pass with strict non-fabrication validation
+        t0_fmt = time.perf_counter()
+        llm_res_obj = None
+        llm_prompt_str = ""
+        llm_raw_out = ""
+        llm = self._get_llm(config) if config else self._get_llm(LLMConfig(provider="auto"))
+        if llm and orig_highlights:
+            try:
+                from langchain_core.messages import HumanMessage, SystemMessage
+
+                sys_msg = (
+                    "You are an Executive Technical Resume Editor. Reformat and tighten ONE company work section so it is crisp, scannable, non-verbose, and grammatically consistent.\n"
+                    "STRICT RULES:\n"
+                    "1. ZERO HALLUCINATION: Use ONLY tools, percentages, metrics, and facts present in the source highlights.\n"
+                    "2. Remove redundant overlap and wordy filler tails; aim for 12-24 words per bullet.\n"
+                    "3. Start every bullet with a strong engineering verb (Led, Architected, Engineered, Designed, Established, Optimized, Built) and end with a period.\n"
+                    "4. Also extract 'technologies' (ONLY concrete frameworks, languages, libraries, or cloud platforms mentioned in source highlights — NEVER security policies, architecture patterns, or methodology concepts like CSP, RAG, OOP, Agile, or Lazy Loading).\n"
+                    "5. Return ONLY JSON: {\"scope\": \"...\", \"highlights\": [\"...\"], \"technologies\": [\"...\"]}"
+                )
+                usr_msg = (
+                    f"Role: {role}\nCompany: {company}\nPeriod: {period}\nScope: {orig_scope}\n"
+                    f"Source Highlights ({len(orig_highlights)}):\n" + "\n".join(f"- {h}" for h in orig_highlights)
+                )
+                llm_prompt_str = f"{sys_msg}\n{usr_msg}"
+                res = await asyncio.wait_for(
+                    llm.ainvoke([SystemMessage(content=sys_msg), HumanMessage(content=usr_msg)]),
+                    timeout=18.0,
+                )
+                llm_res_obj = res
+                raw = (res.content if hasattr(res, "content") else str(res)).strip()
+                llm_raw_out = raw
+                m = re.search(r"\{.*\}", raw, re.DOTALL)
+                if m:
+                    parsed = json.loads(m.group(0))
+                    cand_hl = [
+                        self._polish_single_bullet_deterministic(str(item))
+                        for item in (parsed.get("highlights") or [])
+                        if isinstance(item, str) and len(item.strip()) >= 12
+                    ]
+                    if len(cand_hl) >= min(3, len(orig_highlights)):
+                        formatted_highlights = cand_hl
+                        if isinstance(parsed.get("scope"), str) and parsed["scope"].strip():
+                            formatted_scope = parsed["scope"].strip()
+                        for t in (parsed.get("technologies") or []):
+                            tc = str(t).strip()
+                            if tc and tc.lower() not in existing_low and re.search(rf"\b{re.escape(tc)}\b", joined_text, re.IGNORECASE):
+                                suggested_techs.append(tc)
+                                existing_low.add(tc.lower())
+                        model_label = str(getattr(llm, "model_name", getattr(llm, "model", config.provider if config else "auto")))
+                        provider_used = f"{config.provider} ({model_label})" if config else f"ai ({model_label})"
+            except Exception:
+                pass
+
+        # Validate suggested Key Stack technologies dynamically through LLM Stack Validator Agent
+        if llm is not None and suggested_techs:
+            from backend.app.services.stack_validator import stack_validator_agent
+
+            sv_res = await stack_validator_agent.validate_technologies(
+                terms=suggested_techs,
+                context_highlights=formatted_highlights,
+                role=role,
+                company=company,
+                llm=llm,
+                use_cache=True,
+            )
+            if sv_res.get("valid_stack"):
+                suggested_techs = sv_res["valid_stack"]
+
+        # 4. Build explicit before/after diff rows for user confirmation UI
+        diff_items: List[Dict[str, str]] = []
+        max_len = max(len(orig_highlights), len(formatted_highlights))
+        for i in range(max_len):
+            before = orig_highlights[i] if i < len(orig_highlights) else ""
+            after = formatted_highlights[i] if i < len(formatted_highlights) else ""
+            if before == after:
+                status = "unchanged"
+            elif before and not after:
+                status = "merged_or_removed"
+            elif not before and after:
+                status = "added"
+            elif len(after) < len(before):
+                status = "tightened"
+            else:
+                status = "rewritten"
+            diff_items.append({"before": before, "after": after, "status": status})
+
+        added_techs = [t for t in suggested_techs if t.lower() not in {o.lower() for o in orig_techs}]
+        from backend.app.services.content_screening import content_screening_agent
+
+        screened_fmt, safety_report = await content_screening_agent.screen_payload(
+            {
+                "scope": formatted_scope,
+                "highlights": formatted_highlights,
+                "technologies": suggested_techs,
+                "diff_items": diff_items,
+                "added_technologies": added_techs,
+            },
+            operation="company_format",
+            target=company or role or "Company Section",
+            llm=llm if provider_used != "deterministic" else None,
+        )
+        usage = self._record_token_usage(
+            operation="company_format",
+            target=company or role or "Company Section",
+            llm=llm if provider_used != "deterministic" else None,
+            config=config,
+            prompt_text=llm_prompt_str,
+            output_text=llm_raw_out,
+            response_obj=llm_res_obj,
+            duration_ms=int((time.perf_counter() - t0_fmt) * 1000),
+        )
+        return {
+            "success": True,
+            "provider": provider_used,
+            "original": {
+                "scope": orig_scope,
+                "highlights": orig_highlights,
+                "technologies": orig_techs,
+            },
+            "formatted": {
+                "scope": screened_fmt["scope"],
+                "highlights": screened_fmt["highlights"],
+                "technologies": screened_fmt["technologies"],
+            },
+            "diff_items": screened_fmt["diff_items"],
+            "added_technologies": screened_fmt["added_technologies"],
+            "changes_summary": (
+                f"{len(orig_highlights)} -> {len(screened_fmt['highlights'])} concise bullets; "
+                f"{len(screened_fmt['added_technologies'])} stack skill(s) linked."
+            ),
+            "token_usage": usage,
+            "content_safety": safety_report,
         }
 
     async def _run_llm_alignment_stream(
@@ -2355,6 +3602,7 @@ class GeneratorChain:
         company_research: Optional[Dict[str, Any]] = None,
         human_guidance: Optional[Dict[str, Any]] = None,
         strict_one_page: bool = False,
+        target_region: str = "global",
     ) -> AsyncGenerator[Dict, None]:
         """
         Runs LangChain streaming chain (astream) with strict anti-hallucination system prompt.
@@ -2386,6 +3634,9 @@ class GeneratorChain:
                 f"preserving key metrics and JD-matched skills: {bullet_guidance}.\n\n"
             )
 
+        region_profile = self._REGION_TONE_PROFILES.get(target_region, self._REGION_TONE_PROFILES["global"])
+        region_directive = region_profile["prompt_directive"]
+
         if doc_type == "cv":
             comp_intel = ""
             if company_research:
@@ -2401,18 +3652,20 @@ class GeneratorChain:
                 "You are an expert Executive Career Strategist and CV Architect. Your mission is to align a candidate's "
                 "Curriculum Vitae (CV) to a target job description and company with STRICT ZERO HALLUCINATION on core facts.\n\n"
                 f"{comp_intel}"
+                f"{region_directive}\n\n"
                 "STRICT CONSTRAINTS:\n"
-                "1. STRICT FACTUAL INVARIANCE: You MUST ONLY use the candidate's verified companies, employment dates, projects, and educational credentials. "
-                "NEVER invent new employers, change dates, or invent degrees.\n"
+                "1. SOURCE OF TRUTH AS ULTIMATE FACTUAL FOUNDATION: The provided Source of Truth profile is everything factually known about the candidate. "
+                "NEVER invent new employers, dates, degrees, certifications, metrics, or unverified tools.\n"
                 f"2. {title_invariance_rule}"
-                "3. INHERENT DOMAIN COMPETENCIES: You are encouraged and instructed to incorporate foundational industry competencies and terminology that are inherent to the candidate's verified background and requested by the Job Description (e.g. for frontend/software engineers: HTML5, CSS3, JavaScript ES6+, AJAX, JSON, RESTful Web Services, Unit Testing, Agile/Scrum, CI/CD, Design Patterns, Data Structures, High Performance & Scalability). Do NOT strip or avoid these standard fundamentals.\n"
-                "4. In the output JSON, you MUST generate two dedicated bespoke paragraphs:\n"
+                "3. FLUID REPHRASING & INHERENT DOMAIN COMPETENCIES: Be fluid in rephrasing and tweaking the candidate's verified bullets, wording, summary, and tagline so they mirror the target job's vocabulary, domain focus, and regional tone without copying base bullets verbatim or inventing unverified claims. Incorporate inherent domain competencies requested by the JD (HTML5, CSS3, JS ES6+, AJAX, JSON, RESTful Web Services, Unit Testing, Agile/Scrum, CI/CD, Design Patterns, High Performance) where grounded in the candidate's background.\n"
+                "4. DYNAMIC SKILL REARRANGEMENT: Actively rearrange BOTH skill category order and individual skills inside each category so the skills most relevant to this job description appear FIRST.\n"
+                "5. In the output JSON, you MUST generate two dedicated bespoke paragraphs:\n"
                 "   - 'why_company': 1 inspiring, authentic paragraph answering why the candidate wants to join this specific company, directly integrating the company's mission and engineering culture.\n"
                 "   - 'why_fit': 1 powerful paragraph explaining why the candidate is an exceptional fit for the target role, connecting verified achievements and technical mastery directly to the position.\n"
-                "5. 'experience' and 'highlights' MANDATE: You MUST include ALL verified employers in 'experience'. "
-                "For EVERY employer, you MUST provide 4 to 7 comprehensive, tailored bullet points in 'highlights' that explicitly speak to the target JD's requirements (e.g. unit testing, scalable architecture, low-level design decomposition, CI/CD automation) while strictly grounding all metrics, companies, and timelines in the verified profile. DO NOT omit or return an empty 'highlights' array under any circumstances.\n"
-                "6. 'education' MANDATE: You MUST PRESERVE all verified degrees and educational institutions from the candidate base profile. DO NOT omit or return an empty 'education' array under any circumstances.\n"
-                "7. Maintain and preserve projects, certifications, and publications from the base profile.\n\n"
+                "6. 'experience' and 'highlights' MANDATE: You MUST include ALL verified employers in 'experience'. "
+                "For EVERY employer, synthesize and fluidly rephrase 4 to 7 comprehensive, tailored bullet points in 'highlights' from their verified highlights and skill_descriptions to speak directly to the target JD's requirements while strictly grounding all metrics, companies, and timelines in Source of Truth. DO NOT omit or return an empty 'highlights' array under any circumstances.\n"
+                "7. 'education' MANDATE: You MUST PRESERVE all verified degrees and educational institutions from the candidate base profile. DO NOT omit or return an empty 'education' array under any circumstances.\n"
+                "8. Maintain and preserve projects, certifications, and publications from the base profile.\n\n"
                 "TWO-PHASE OUTPUT REQUIREMENTS:\n"
                 "Phase 1: Write your Strategic Alignment Reasoning (3-5 concise sentences explaining the alignment strategy, "
                 "company synergy, and high-impact achievements elevated).\n"
@@ -2422,16 +3675,15 @@ class GeneratorChain:
             system_prompt = (
                 "You are an expert Executive Resume Strategist. Your mission is to align a candidate's resume "
                 "to a target job description with STRICT ZERO HALLUCINATION on core facts.\n\n"
+                f"{region_directive}\n\n"
                 "STRICT CONSTRAINTS:\n"
-                "1. STRICT FACTUAL INVARIANCE: You MUST ONLY use the candidate's verified companies, employment dates, and educational credentials. "
-                "NEVER invent new employers, change dates, or invent degrees.\n"
+                "1. SOURCE OF TRUTH AS ULTIMATE FACTUAL FOUNDATION: The verified candidate Source of Truth JSON contains everything factually known about the candidate. "
+                "NEVER invent new employers, change employment dates, fabricate metrics, add unverified degrees, or claim tools absent from Source of Truth.\n"
                 f"2. {title_invariance_rule}"
-                "3. EXECUTIVE 'summary' TAILORING: Rewrite 'summary' (2–4 concise, impactful sentences) to highlight how the candidate's verified background and technical strengths align directly with the target company's domain and top job requirements, while stating their verified professional level honestly.\n"
-                "4. INHERENT DOMAIN COMPETENCIES: You are encouraged and instructed to incorporate foundational industry competencies and terminology that are inherent to the candidate's verified background and requested by the Job Description (e.g. for frontend/software engineers: HTML5, CSS3, JavaScript ES6+, AJAX, JSON, RESTful Web Services, Unit Testing, Agile/Scrum, CI/CD, Design Patterns, Data Structures, High Performance & Scalability). Do NOT strip or avoid these standard fundamentals.\n"
-                "5. 'experience' and 'highlights' MANDATE: You MUST include ALL verified employers in 'experience'. "
-                "For EVERY employer, you MUST provide 3 to 6 comprehensive, impactful, tailored bullet points in 'highlights'. "
-                "Actively reframe their verified achievements to speak directly to the target role's core responsibilities and technical priorities (e.g. unit testing, scalable architecture, low-level design decomposition, CI/CD automation, supply chain/enterprise platforms) while strictly grounding all metrics, companies, and timelines in the verified profile. DO NOT omit or return an empty 'highlights' array under any circumstances.\n"
-                "6. 'skills': MUST preserve all verified candidate skills grouped by their existing categories (e.g. 'frontendArchitecture', 'state & testing', 'tooling & platform', 'mobile & cross-platform', 'ways of working'), reordering them so target keywords appear first, and including inherent requested fundamentals (e.g. HTML5, CSS3, JSON, AJAX, Unit Testing, Agile, Linux, Docker, OOP, Reusable Components). DO NOT invent a redundant flat 'Technical Skills' key that duplicates other categories.\n"
+                "3. FLUID 'summary' & 'tagline' REPHRASING: Rephrase and tweak 'tagline' (<=80 chars) and 'summary' (2–3 crisp, impactful sentences, ~40–60 words) so they match the target job's terminology, priorities, and regional tone—never repeat phrases between 'tagline' and 'summary' or copy the base summary verbatim.\n"
+                "4. INHERENT DOMAIN COMPETENCIES: Incorporate foundational industry competencies and terminology inherent to the candidate's verified background when requested by the JD (HTML5, CSS3, JavaScript ES6+, AJAX, JSON, RESTful Web Services, Unit Testing, Agile/Scrum, CI/CD, Design Patterns, Data Structures, High Performance & Scalability).\n"
+                "5. FLUID EXPERIENCE REPHRASING ('experience' & 'highlights'): Include ALL verified employers. Use each employer's 'highlights', 'skill_descriptions', and 'technologies' as factual raw material, and FLUIDLY rephrase, tweak wording, and merge repetitive bullets (~12–24 words each, strong verb + tech + verified metric) so every bullet reads naturally for this exact role and regional hiring style. Prioritize JD-requested React, Angular, TypeScript, AI/RAG, testing, and architecture bullets.\n"
+                "6. DYNAMIC SKILL REARRANGEMENT ('skills'): Preserve verified candidate skills, and ACTIVELY REARRANGE BOTH category order and the order of skills within each category so the exact stack/skills asked by this JD appear FIRST (while keeping existing category structure clean without creating a redundant flat 'Technical Skills' copy).\n"
                 "7. 'education' MANDATE: You MUST PRESERVE all verified degrees and educational institutions from the candidate base profile. DO NOT omit or return an empty 'education' array under any circumstances.\n"
                 f"{one_page_directive}"
                 "TWO-PHASE OUTPUT REQUIREMENTS:\n"
@@ -2457,14 +3709,15 @@ class GeneratorChain:
             f"TARGET ROLE (Role being applied for — do NOT inflate candidate 'title' to this rank): {target_role}\n"
             f"{company_line}"
             f"CANDIDATE VERIFIED HEADLINE TITLE: {truthful_title}\n"
+            f"TARGET HIRING REGION: {region_profile['label']}\n"
             f"DOCUMENT TYPE: {doc_type.upper()}\n\n"
             f"JOB SPECIFICATION:\n{job_text[:15000]}\n\n"
-            f"VERIFIED CANDIDATE BASE PROFILE:\n{json.dumps(base.model_dump(), indent=2)}\n\n"
+            f"VERIFIED CANDIDATE BASE PROFILE:\n{json.dumps(base.model_dump(exclude={'raw_text'}), indent=2)}\n\n"
             f"VERIFIED DIRECT SKILLS:\n{', '.join(audit.direct_matches)}\n"
             f"{guidance_text}\n"
             f"CRITICAL SCHEMA REQUIREMENT: Keep 'title' grounded at '{truthful_title}'. "
             f"The 'experience' array MUST contain ALL employers from the base profile, "
-            f"and each employer MUST have {'concise, well-paced achievement bullets tailored to fill a crisp 1-page layout without spilling to page 2' if strict_one_page else 'at least 3-6 detailed achievement bullet points'} in 'highlights'. DO NOT output empty 'highlights'.\n"
+            f"and each employer MUST retain {'concise, well-paced achievement bullets tailored to fill a crisp 1-page layout without spilling to page 2' if strict_one_page else '4–7 crisp, scannable, non-verbose achievement bullets (3–4 for earlier roles) preserving verified metrics and core JD tech without repetitive filler'} in 'highlights'. DO NOT output empty 'highlights'.\n"
             f"INSTRUCTION: Begin with Phase 1 (Strategic Alignment Reasoning), followed immediately by Phase 2 (```json ... ```)."
         )
 
@@ -2476,9 +3729,11 @@ class GeneratorChain:
         full_output = ""
         json_started = False
         token_count = 0
+        stream_chunks: List[Any] = []
         milestones_emitted = set()
 
         async for chunk in llm.astream(messages):
+            stream_chunks.append(chunk)
             content_chunk = chunk.content if hasattr(chunk, "content") else str(chunk)
             if not content_chunk:
                 continue
@@ -2568,11 +3823,18 @@ class GeneratorChain:
 
         if json_match:
             try:
+                from backend.app.services.token_observability import extract_llm_token_usage
+
                 data = json.loads(json_match.group(1))
                 tailored = ResumeData.model_validate(data)
                 if company_research and not getattr(tailored, "company_research", None):
                     tailored.company_research = company_research
-                yield {"type": "llm_complete", "resume": tailored}
+                token_usage = extract_llm_token_usage(
+                    prompt_text=f"{system_prompt}\n{user_content}",
+                    output_text=full_output,
+                    stream_chunks=stream_chunks,
+                )
+                yield {"type": "llm_complete", "resume": tailored, "token_usage": token_usage}
                 return
             except Exception as e:
                 yield {"type": "llm_error", "error": f"LLM output validation error: {e}"}
@@ -2660,6 +3922,9 @@ class GeneratorChain:
         def _bullet_priority(bullet: str) -> int:
             b_low = bullet.lower()
             score = sum(3 for t in matched_set if t and t in b_low)
+            for fw in ["react", "angular", "vue", "next.js", "nextjs", "typescript"]:
+                if fw in matched_set and re.search(rf"\b{re.escape(fw)}\b", b_low):
+                    score += 6
             if re.search(r"(\d+%|\d+x|\b\d+\+)", bullet):
                 score += 4
             return score
@@ -2732,7 +3997,7 @@ class GeneratorChain:
                         "(each 12-20 words, max 155 characters, complete grammatical sentences).\n"
                         "RULES:\n"
                         "1. ZERO HALLUCINATION: Use ONLY tools, metrics, and facts present in the source bullets.\n"
-                        "2. NEVER cut off sentences or metrics mid-phrase. Keep percentages (e.g., 25-35%) intact.\n"
+                        "2. NEVER cut off sentences or metrics mid-phrase. Keep percentages (e.g., 25-35%) intact. Preserve every Priority Job Keyword (especially primary frameworks like React, Angular, TypeScript) that appears in the source bullets.\n"
                         "3. Return ONLY a JSON array of strings: [\"...\", \"...\"]"
                     )
                     usr_msg = (
@@ -2761,6 +4026,22 @@ class GeneratorChain:
                     ai_consolidated = []
 
             if ai_consolidated:
+                # Guarantee AI consolidation never drops primary JD frameworks (e.g., React, Angular) present in orig_bullets
+                ai_text_low = " ".join(ai_consolidated).lower()
+                for fw in ["react", "angular", "typescript", "playwright", "highcharts", "echarts"]:
+                    if fw in matched_set:
+                        fw_pat = re.compile(rf"\b{re.escape(fw)}\b", re.IGNORECASE)
+                        if not fw_pat.search(ai_text_low):
+                            orig_fw = next((b for b in orig_bullets if fw_pat.search(b)), None)
+                            if orig_fw:
+                                compact_fw = self._compact_bullet_text(orig_fw, max_chars=180)
+                                if compact_fw not in ai_consolidated:
+                                    if len(ai_consolidated) >= budget and ai_consolidated:
+                                        # Replace lowest-priority AI bullet that does not contain another primary framework
+                                        ai_consolidated[-1] = compact_fw
+                                    else:
+                                        ai_consolidated.insert(min(1, len(ai_consolidated)), compact_fw)
+                                    ai_text_low = " ".join(ai_consolidated).lower()
                 exp.highlights = ai_consolidated
             else:
                 # Deterministic relevance selection preserving original order of selected bullets
@@ -2787,6 +4068,53 @@ class GeneratorChain:
         )
         return condensed, audit_item
 
+    @staticmethod
+    def _rearrange_skills_for_jd(
+        skills_dict: Dict[str, List[str]],
+        audit: Optional[AlignmentReport] = None,
+        keywords: Optional[List[str]] = None,
+    ) -> Dict[str, List[str]]:
+        """
+        Fluidly rearranges both individual skills within each category and category ordering itself
+        so the skills and domains most directly matched to the target job appear first.
+        """
+        if not skills_dict:
+            return {}
+        req_terms: List[str] = []
+        if audit and audit.direct_matches:
+            req_terms.extend([m.strip().lower() for m in audit.direct_matches if m and m.strip()])
+        if keywords:
+            req_terms.extend([k.strip().lower() for k in keywords if k and k.strip()])
+        # Preserve unique order of terms
+        req_unique = list(dict.fromkeys(req_terms))
+        if not req_unique:
+            return {k: list(v) for k, v in skills_dict.items()}
+
+        def _skill_score(skill: str) -> int:
+            s_low = skill.strip().lower()
+            score = 0
+            for rt in req_unique:
+                if s_low == rt:
+                    score += 12
+                elif re.search(rf"\b{re.escape(rt)}\b", s_low):
+                    score += 7
+                elif len(rt) >= 4 and rt in s_low:
+                    score += 3
+            return score
+
+        reordered_items: Dict[str, List[str]] = {}
+        cat_scores: List[Tuple[int, int, str]] = []
+        for idx, (cat, s_list) in enumerate(skills_dict.items()):
+            sorted_list = sorted(list(s_list or []), key=lambda s: _skill_score(s), reverse=True)
+            reordered_items[cat] = sorted_list
+            cat_hit_sum = sum(_skill_score(s) for s in sorted_list)
+            cat_name_bonus = 6 if any(rt in cat.lower() for rt in req_unique) else 0
+            # Keep deterministic tie-break via original insertion index
+            cat_scores.append((cat_hit_sum + cat_name_bonus, -idx, cat))
+
+        cat_scores.sort(reverse=True)
+        return {cat: reordered_items[cat] for _, _, cat in cat_scores}
+
     def _verify_anti_hallucination(
         self,
         base: ResumeData,
@@ -2795,6 +4123,8 @@ class GeneratorChain:
         target_role: Optional[str] = None,
         company: Optional[str] = None,
         company_research: Optional[Dict[str, Any]] = None,
+        audit: Optional[AlignmentReport] = None,
+        keywords: Optional[List[str]] = None,
     ) -> Tuple[ResumeData, List[AlignmentAuditItem]]:
         """
         Deterministic Verification Engine (Tier 2).
@@ -2952,6 +4282,117 @@ class GeneratorChain:
                     details=f"All {len(generated.experience)} work history entries contain robust verified bullet points.",
                 )
             )
+
+        # 1.6 Preserve JD-Requested Primary Stack Bullets from Base Experience (prevents raw_text drift / LLM drops)
+        requested_terms: List[str] = []
+        if audit and audit.direct_matches:
+            requested_terms.extend([m.lower() for m in audit.direct_matches if m])
+        if keywords:
+            requested_terms.extend([k.lower() for k in keywords if k])
+        core_stack_terms = ["react", "angular", "typescript", "playwright", "cypress", "highcharts", "echarts", "langchain", "next.js", "vue"]
+        active_core_terms = [t for t in core_stack_terms if any(t == r or re.search(rf"\b{re.escape(t)}\b", r) for r in requested_terms)]
+
+        if active_core_terms:
+            restored_stack_terms: List[str] = []
+            for idx, exp in enumerate(generated.experience):
+                matched_b = _match_base_company(exp.company)
+                if not matched_b and idx < len(base.experience):
+                    matched_b = base.experience[idx]
+                if not matched_b or not matched_b.highlights:
+                    continue
+                current_text = " ".join(exp.highlights).lower()
+                for term in active_core_terms:
+                    term_pat = re.compile(rf"\b{re.escape(term)}\b", re.IGNORECASE)
+                    if term_pat.search(current_text):
+                        continue
+                    matching_base_bullets = [bh.strip() for bh in matched_b.highlights if bh and term_pat.search(bh)]
+                    if matching_base_bullets:
+                        bh = matching_base_bullets[0]
+                        if bh not in exp.highlights:
+                            # Insert near the top (index 1 if role already has a lead bullet, else 0) so 1-page condensing retains it
+                            insert_at = min(1, len(exp.highlights))
+                            exp.highlights.insert(insert_at, bh)
+                            current_text = " ".join(exp.highlights).lower()
+                            if term not in restored_stack_terms:
+                                restored_stack_terms.append(term)
+
+            if restored_stack_terms:
+                audit_items.append(
+                    AlignmentAuditItem(
+                        check="JD-Matched Highlight Preservation",
+                        status="WARNING",
+                        details=f"Restored verified base experience bullets for JD-required stack ({', '.join(restored_stack_terms)}) omitted during synthesis.",
+                    )
+                )
+            else:
+                audit_items.append(
+                    AlignmentAuditItem(
+                        check="JD-Matched Highlight Preservation",
+                        status="PASSED",
+                        details=f"Verified base experience highlights matching JD stack ({', '.join(active_core_terms[:5])}) are preserved.",
+                    )
+                )
+
+        # 1.65 Auto-populate verified company skill_descriptions for JD-requested skills & sort top bullets first
+        if audit is not None:
+            for idx, exp in enumerate(generated.experience):
+                matched_b = _match_base_company(exp.company)
+                if not matched_b and idx < len(base.experience):
+                    matched_b = base.experience[idx]
+                if matched_b:
+                    exp.skill_descriptions = dict(getattr(matched_b, "skill_descriptions", None) or {})
+                    existing_techs = list(getattr(exp, "technologies", None) or [])
+                    existing_low = {t.lower() for t in existing_techs}
+                    for bt in (getattr(matched_b, "technologies", None) or []):
+                        if bt and bt.strip() and bt.strip().lower() not in existing_low:
+                            existing_techs.append(bt.strip())
+                            existing_low.add(bt.strip().lower())
+                    req_low = {m.lower() for m in (audit.direct_matches or [])} | {k.lower() for k in (keywords or [])}
+                    exp.technologies = sorted(
+                        existing_techs,
+                        key=lambda t: 0 if any(r in t.lower() or t.lower() in r for r in req_low) else 1,
+                    )
+                    exp.highlights = self._inject_company_skill_tasks(
+                        exp.highlights or [],
+                        matched_b,
+                        audit,
+                        target_role=target_role or base.title,
+                        keywords=keywords,
+                    )
+                if len(exp.highlights or []) > 1:
+                    exp.highlights = sorted(
+                        exp.highlights,
+                        key=lambda h: self._score_highlight_relevance(h, audit, keywords),
+                        reverse=True,
+                    )
+
+        # 1.7 Ensure Summary & Tagline are actually tailored rather than echoed verbatim or bloated from base
+        if audit is not None:
+            gen_tag = (generated.tagline or "").strip()
+            base_tag = (base.tagline or "").strip()
+            gen_sum = (generated.summary or "").strip()
+            base_sum = (base.summary or "").strip()
+            tag_is_bloated_or_dup = (
+                not gen_tag
+                or gen_tag == base_tag
+                or len(gen_tag) > 95
+                or "with expertise" in gen_tag.lower()
+                or (len(gen_tag) > 25 and gen_tag.lower() in gen_sum.lower())
+            )
+            if tag_is_bloated_or_dup or (not gen_sum or gen_sum == base_sum):
+                heuristic_ref = self._align_resume_heuristically(
+                    base,
+                    audit,
+                    target_role=target_role or base.title,
+                    company=company,
+                    doc_type=doc_type,
+                    company_research=company_research,
+                    target_region=getattr(generated, "target_region", None) or "global",
+                )
+                if tag_is_bloated_or_dup:
+                    generated.tagline = heuristic_ref.tagline
+                if not gen_sum or gen_sum == base_sum:
+                    generated.summary = heuristic_ref.summary
 
         # 2. Verify Education Invariance
         base_schools = {edu.institution.strip().lower() for edu in base.education}
@@ -3116,6 +4557,15 @@ class GeneratorChain:
                 base_verified_corpus.add(h.strip().lower())
             for t in getattr(exp, "technologies", []) or []:
                 base_verified_corpus.add(t.strip().lower())
+            for sk_k, sk_v in (getattr(exp, "skill_descriptions", None) or {}).items():
+                if sk_k:
+                    base_verified_corpus.add(str(sk_k).strip().lower())
+                if sk_v:
+                    base_verified_corpus.add(str(sk_v).strip().lower())
+                    for sub in re.split(r"[/,()&|•;.]+", str(sk_v)):
+                        sub_clean = sub.strip().lower()
+                        if sub_clean:
+                            base_verified_corpus.add(sub_clean)
         for p in (base.projects or []):
             base_verified_corpus.add(p.name.strip().lower())
             for t in (p.technologies or []):
@@ -3169,7 +4619,7 @@ class GeneratorChain:
             if base_cat not in clean_skills:
                 clean_skills[base_cat] = list(base_s)
 
-        generated.skills = clean_skills
+        generated.skills = self._rearrange_skills_for_jd(clean_skills, audit=audit, keywords=keywords)
 
         if purged_skills:
             audit_items.append(

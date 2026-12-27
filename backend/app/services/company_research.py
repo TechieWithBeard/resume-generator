@@ -276,8 +276,11 @@ class CompanyResearchTool(BaseTool):
 
     def _run(self, company_name: str, job_context: Optional[str] = None) -> Dict[str, Any]:
         """Executes company research using web endpoints with fallback to job context analysis."""
+        import time
+
         company_name = company_name or ""
         job_context = job_context or ""
+        t0 = time.perf_counter()
 
         # Step 1: Attempt live web lookup if company name is available
         web_info = None
@@ -288,11 +291,49 @@ class CompanyResearchTool(BaseTool):
             if not web_info:
                 web_info = self._fetch_duckduckgo(company_name)
 
+        if web_info:
+            try:
+                from backend.app.services.content_screening import content_screening_agent
+                from backend.app.services.token_observability import token_observability
+
+                screened_web, safety = content_screening_agent.screen_payload_sync(
+                    web_info,
+                    operation="company_web_lookup",
+                    target=company_name,
+                )
+                web_info = screened_web
+                token_observability.record_web_trace(
+                    operation="company_web_lookup",
+                    engine=str(web_info.get("source") or "web"),
+                    input_payload={"mode": "company", "query": company_name, "company": company_name, "url": ""},
+                    output_payload={
+                        "sources": [{"title": company_name, "url": "", "snippet": str(web_info.get("extract") or "")[:240]}],
+                        "technical_hints": [],
+                        "summary": str(web_info.get("extract") or "")[:450],
+                    },
+                    duration_ms=int((time.perf_counter() - t0) * 1000),
+                    content_safety=safety,
+                )
+            except Exception:
+                pass
+
         # Step 2: Contextual analysis of job description
         context_info = self._extract_from_job_context(company_name, job_context)
 
         # Step 3: Synthesize intelligence
-        return self._synthesize(company_name, web_info, context_info)
+        result = self._synthesize(company_name, web_info, context_info)
+        try:
+            from backend.app.services.content_screening import content_screening_agent
+
+            screened_result, safety_out = content_screening_agent.screen_payload_sync(
+                result,
+                operation="company_research",
+                target=company_name,
+            )
+            screened_result["content_safety"] = safety_out
+            return screened_result
+        except Exception:
+            return result
 
     async def _arun(self, company_name: str, job_context: Optional[str] = None) -> Dict[str, Any]:
         """Asynchronous execution of the research tool."""

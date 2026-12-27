@@ -1,0 +1,92 @@
+{
+  "name": "resume-architect-desktop",
+  "productName": "Resume Architect",
+  "version": "1.0.0",
+  "description": "Local-First AI Resume & CV Architect Desktop App with Local Ollama Orchestration and Encrypted Credential Vault",
+  "main": "main.js",
+  "private": true,
+  "scripts": {
+    "start": "electron .",
+    "check": "node --check main.js && node --check preload.js",
+    "pack": "electron-builder --dir",
+    "dist:mac": "electron-builder --mac",
+    "dist:win": "electron-builder --win",
+    "dist:linux": "electron-builder --linux"
+  },
+  "dependencies": {},
+  "devDependencies": {
+    "electron": "^35.0.0",
+    "electron-builder": "^26.0.12"
+  },
+  "build": {
+    "appId": "com.techiewithbeard.resumearchitect",
+    "productName": "Resume Architect",
+    "directories": {
+      "output": "../dist-desktop"
+    },
+    "files": [
+      "main.js",
+      "preload.js",
+      "package.json"
+    ],
+    "extraResources": [
+      {
+        "from": "../frontend/dist/frontend/browser",
+        "to": "frontend/dist/frontend/browser"
+      },
+      {
+        "from": "../backend/data",
+        "to": "backend/data",
+        "filter": [
+          "sample_resume.json"
+        ]
+      },
+      {
+        "from": "backend-bin",
+        "to": "backend-bin"
+      },
+      {
+        "from": "../VERSION",
+        "to": "VERSION"
+      }
+    ],
+    "mac": {
+      "category": "public.app-category.productivity",
+      "target": [
+        {
+          "target": "dmg",
+          "arch": [
+            "arm64",
+            "x64"
+          ]
+        },
+        {
+          "target": "zip",
+          "arch": [
+            "arm64",
+            "x64"
+          ]
+        }
+      ],
+      "hardenedRuntime": true,
+      "gatekeeperAssess": false
+    },
+    "win": {
+      "target": [
+        "nsis"
+      ]
+    },
+    "linux": {
+      "category": "Office",
+      "target": [
+        "AppImage",
+        "deb"
+      ]
+    },
+    "publish": [
+      {
+        "provider": "github"
+      }
+    ]
+  }
+}

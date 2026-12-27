@@ -178,14 +178,14 @@ export class TemplateConfigModalComponent {
 
   setDensity(density: 'compact' | 'normal' | 'comfortable'): void {
     const fontSizeMap: Record<'compact' | 'normal' | 'comfortable', string> = {
-      compact: '10.5px',
-      normal: '11.5px',
-      comfortable: '12.5px',
+      compact: '11.5px',
+      normal: '13px',
+      comfortable: '14.5px',
     };
     const lineHeightMap: Record<'compact' | 'normal' | 'comfortable', string> = {
-      compact: '1.25',
-      normal: '1.36',
-      comfortable: '1.50',
+      compact: '1.34',
+      normal: '1.46',
+      comfortable: '1.55',
     };
     this.draftConfig.update((cfg) => ({
       ...cfg,

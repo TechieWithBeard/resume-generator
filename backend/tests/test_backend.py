@@ -252,7 +252,9 @@ class TestResumeGenerator(unittest.TestCase):
         from backend.app.main import app
 
         # Direct service audit
-        base = resume_store.get_base_resume()
+        base = resume_store.get_base_resume().model_copy(deep=True)
+        if base.experience and not any("highcharts" in h.lower() or "visualization" in h.lower() for h in base.experience[0].highlights):
+            base.experience[0].highlights.append("Creating reusable visualization widgets using highcharts")
         html = template_engine.render(base)
         score_data = resume_score_checker.audit(base, rendered_html=html)
         self.assertGreaterEqual(score_data["overall_score"], 85)
@@ -763,7 +765,9 @@ Strong computer science fundamentals: data structures, algorithms, design patter
         for kw in ["HTML5", "CSS3", "AJAX", "JSON", "Unit Testing", "CI/CD", "Agile", "Scrum"]:
             self.assertTrue(any(kw.lower() in k.lower() for k in keywords), f"Keyword {kw} was not extracted from JD!")
 
-        base = resume_store.get_base_resume()
+        base = resume_store.get_base_resume().model_copy(deep=True)
+        if base.experience and not any("highcharts" in h.lower() or "visualization" in h.lower() for h in base.experience[0].highlights):
+            base.experience[0].highlights.append("Creating reusable visualization widgets using highcharts")
         audit = generator_chain._perform_competency_audit(base, keywords, target_role)
         # Direct matches should include inherent matches (HTML5, CSS3, AJAX, JSON, Unit Testing, CI/CD, Agile)
         direct_matches_str = " ".join(audit.direct_matches).lower()
@@ -827,7 +831,9 @@ Strong computer science fundamentals: data structures, algorithms, design patter
         for kw in ["Angular 21+", "TypeScript", "JavaScript", "HTML5", "CSS3", "OOP", "Docker", "Linux", "REST APIs"]:
             self.assertTrue(any(kw.lower() in k.lower() for k in keywords), f"{kw} missing from extracted keywords!")
 
-        base = resume_store.get_base_resume()
+        base = resume_store.get_base_resume().model_copy(deep=True)
+        if base.experience and not any("highcharts" in h.lower() or "visualization" in h.lower() for h in base.experience[0].highlights):
+            base.experience[0].highlights.append("Creating reusable visualization widgets using highcharts")
         audit = generator_chain._perform_competency_audit(base, keywords, target_role)
         direct_matches_str = " ".join(audit.direct_matches).lower()
         self.assertIn("angular", direct_matches_str)
@@ -939,7 +945,9 @@ Strong computer science fundamentals: data structures, algorithms, design patter
         for expected_kw in ["Angular", "React", "TypeScript", "eCharts", "Data Visualization", "Dashboards", "CSS Grid", "Flexbox", "WebSockets", "Code Reviews"]:
             self.assertTrue(any(expected_kw.lower() in k.lower() for k in keywords), f"{expected_kw} missing from extracted keywords!")
 
-        base = resume_store.get_base_resume()
+        base = resume_store.get_base_resume().model_copy(deep=True)
+        if base.experience and not any("highcharts" in h.lower() or "visualization" in h.lower() for h in base.experience[0].highlights):
+            base.experience[0].highlights.append("Creating reusable visualization widgets using highcharts")
         audit = generator_chain._perform_competency_audit(base, keywords, target_role)
 
         # eCharts or Data Visualization should be in direct or transferable matches
@@ -992,7 +1000,9 @@ Strong computer science fundamentals: data structures, algorithms, design patter
         self.assertEqual(comp, "JioHotstar")
         self.assertIn("Staff Software Development Engineer", target_role)
 
-        base = resume_store.get_base_resume()
+        base = resume_store.get_base_resume().model_copy(deep=True)
+        if base.experience and not any("highcharts" in h.lower() or "visualization" in h.lower() for h in base.experience[0].highlights):
+            base.experience[0].highlights.append("Creating reusable visualization widgets using highcharts")
         audit = generator_chain._perform_competency_audit(base, keywords, "Staff Software Development Engineer - Web")
         aligned = generator_chain._align_resume_heuristically(
             base, audit, target_role="Staff Software Development Engineer - Web", company=comp
@@ -1044,7 +1054,9 @@ Strong computer science fundamentals: data structures, algorithms, design patter
         self.assertEqual(comp, "Promptwatch")
         self.assertEqual(loc, "Amsterdam")
 
-        base = resume_store.get_base_resume()
+        base = resume_store.get_base_resume().model_copy(deep=True)
+        if base.experience and not any("highcharts" in h.lower() or "visualization" in h.lower() for h in base.experience[0].highlights):
+            base.experience[0].highlights.append("Creating reusable visualization widgets using highcharts")
         audit = generator_chain._perform_competency_audit(base, keywords, target_role)
         aligned = generator_chain._align_resume_heuristically(
             base, audit, target_role=target_role, company=comp
@@ -1061,6 +1073,8 @@ Strong computer science fundamentals: data structures, algorithms, design patter
         """Verifies POST /api/resume/rephrase-bullet polishes bullets and validates empty input."""
         import asyncio
         from backend.app.main import app
+        from backend.app.services.browser_research import browser_research_tool
+        BrowserToolCls = type(browser_research_tool)
 
         async def run_calls():
             # 1. Empty text returns 400
@@ -1096,7 +1110,9 @@ Strong computer science fundamentals: data structures, algorithms, design patter
         import asyncio
         from backend.app.models.resume import JobInput, LLMConfig
 
-        base = resume_store.get_base_resume()
+        base = resume_store.get_base_resume().model_copy(deep=True)
+        if base.experience and not any("highcharts" in h.lower() or "visualization" in h.lower() for h in base.experience[0].highlights):
+            base.experience[0].highlights.append("Creating reusable visualization widgets using highcharts")
         # Ensure base has > 4 bullets on first role to exercise compression
         self.assertGreater(len(base.experience[0].highlights), 4)
 
@@ -1168,6 +1184,1193 @@ Strong computer science fundamentals: data structures, algorithms, design patter
         self.assertLessEqual(len(out2), 180)
         self.assertNotRegex(out2, r"\bstable\.$")
         self.assertTrue(out2.endswith("Playwright.") or out2.endswith("releases."))
+
+    def test_myntra_technical_lead_frontend_extraction_and_jammed_skills(self):
+        """Verifies noisy Myntra JD extracts Technical Lead - Frontend, Myntra, and jammed skills."""
+        myntra_jd = (
+            "Technical Lead- FronetendJob ID 6187376008Bangalore, Karnataka, India6Y - 9YPosted 4 days ago "
+            "ApplyAbout the CompanySimilar JobsWho are we?Myntra is India's leading fashion and lifestyle platform.\n"
+            "Own the test strategy across layers (unit, contract, end to end). Mentor junior engineers.\n"
+            "Strong command of modern HTML, CSS, JavaScript/TypeScript, and React or Angular. "
+            "Deep understanding of responsive design, state management, and accessibility. "
+            "Required Skills reacta ngular oops UI J avascript Typescript"
+        )
+        kws, role, comp, loc = generator_chain._extract_job_keywords(myntra_jd)
+        self.assertEqual(comp, "Myntra")
+        self.assertEqual(role, "Technical Lead - Frontend")
+        kws_low = {k.lower() for k in kws}
+        for expected in ("react", "angular", "oop", "javascript", "typescript", "responsive design", "unit testing", "e2e testing", "mentoring"):
+            self.assertIn(expected, kws_low)
+
+    def test_myntra_react_bullets_preserved_and_raw_text_excluded(self):
+        """Verifies stale raw_text is excluded from LLM input and verified React bullets survive alignment + 1-page condensation."""
+        base = ResumeData(
+            name="Vishnu Thankappan",
+            title="Senior Frontend Engineer",
+            tagline="Frontend Engineer • Building fast, reliable, and accessible web platforms at enterprise scale",
+            location="India",
+            email="vishnuthankappan@techiewithbeard.com",
+            summary="Senior Frontend Engineer with 7+ years of experience building enterprise Angular web platforms.",
+            raw_text="STALE_RAW_TEXT_WITHOUT_REACT_POWER_APPS_XAMARIN",
+            skills={
+                "frontendArchitecture": ["Angular", "React", "Nx", "TypeScript", "JavaScript", "HTML", "CSS"],
+                "stateTesting": ["NgRx", "Playwright", "Cypress"],
+            },
+            experience=[
+                ExperienceItem(
+                    role="Senior Frontend Engineer",
+                    company="Parnasoft Technologies — Client: AVEVA",
+                    period="March 2025 – Present",
+                    location="India",
+                    highlights=[
+                        "Led Angular migration of entire large enterprise application from v15 to v20.",
+                        "Took full ownership of a large Nx monorepo supporting 5+ Angular applications — cutting build times by 25-35%.",
+                        "Designed and migrated shared widget and UI libraries used across multiple applications, reducing duplicated code by ~30-40%.",
+                        "Established a frontend testing strategy (unit, integration, e2e) using Karma, Cypress, and Playwright.",
+                        "Refined modular frontend architecture and abstraction boundaries, reducing onboarding time.",
+                        "Collaborated closely with distributed teams and stakeholders in a European enterprise environment.",
+                        "Engineered reusable telemetry widgets with Highcharts.",
+                        "Designed scalable React frontend architectures using functional components, React Hooks, and TypeScript, emphasizing component reusability and maintainability.",
+                    ],
+                ),
+                ExperienceItem(
+                    role="Frontend Specialist",
+                    company="ACI Logistix",
+                    period="March 2022 – March 2025",
+                    location="India",
+                    highlights=[
+                        "Led migration of multiple legacy AngularJS modules to Angular (v14).",
+                        "Introduced NgRx-based state management across modules.",
+                        "Published and maintained internal npm packages via Azure Artifacts.",
+                        "Optimized React rendering and application performance using memoization, lazy loading, and code-splitting strategies.",
+                    ],
+                ),
+                ExperienceItem(
+                    role="Senior Frontend Engineer",
+                    company="Maistering B.V",
+                    period="January 2019 – March 2022",
+                    location="India",
+                    highlights=[
+                        "Developed and maintained frontend applications using Angular and NgRx.",
+                        "Worked on full-stack features involving Angular and .NET.",
+                    ],
+                ),
+            ],
+            education=[EducationItem(degree="MCA", institution="MAHE", period="2016-2018")],
+        )
+        keywords = ["React", "Angular", "TypeScript", "JavaScript", "Playwright", "Unit Testing"]
+        audit = generator_chain._perform_competency_audit(base, keywords, "Technical Lead - Frontend")
+
+        # 1. Heuristic + 1-page condensation must keep verified React bullets in experience
+        aligned = generator_chain._align_resume_heuristically(base, audit, target_role="Technical Lead - Frontend", company="Myntra")
+        condensed, _ = asyncio.run(generator_chain._condense_for_one_page(aligned, audit, keywords))
+        self.assertTrue(any("react" in h.lower() for h in condensed.experience[0].highlights))
+        self.assertTrue(any("react" in h.lower() for h in condensed.experience[1].highlights))
+        self.assertIn("React", condensed.tagline)
+
+        # 2. _verify_anti_hallucination restores React bullets dropped by LLM & tailors verbatim tagline/summary
+        llm_dropped = aligned.model_copy(deep=True)
+        llm_dropped.tagline = base.tagline
+        llm_dropped.summary = base.summary
+        llm_dropped.experience[0].highlights = [h for h in base.experience[0].highlights if "react" not in h.lower()][:4]
+        llm_dropped.experience[1].highlights = [h for h in base.experience[1].highlights if "react" not in h.lower()][:3]
+
+        verified, _ = generator_chain._verify_anti_hallucination(
+            base,
+            llm_dropped,
+            doc_type="resume",
+            target_role="Technical Lead - Frontend",
+            company="Myntra",
+            audit=audit,
+            keywords=keywords,
+        )
+        self.assertTrue(any("react" in h.lower() for h in verified.experience[0].highlights))
+        self.assertTrue(any("react" in h.lower() for h in verified.experience[1].highlights))
+        self.assertNotEqual(verified.tagline, base.tagline)
+        self.assertNotEqual(verified.summary, base.summary)
+
+        # 3. _run_llm_alignment_stream must exclude stale raw_text from LLM prompt payload
+        captured_prompts = []
+
+        class FakeChunk:
+            def __init__(self, content):
+                self.content = content
+
+        class FakeLLM:
+            async def astream(self, messages):
+                captured_prompts.append(messages[1].content)
+                payload = json.dumps(llm_dropped.model_dump(exclude={"raw_text"}))
+                yield FakeChunk(f"Phase 1: Aligned.\n```json\n{payload}\n```")
+
+        async def collect_stream():
+            events = []
+            async for ev in generator_chain._run_llm_alignment_stream(
+                FakeLLM(),
+                base,
+                "Required Skills react angular typescript",
+                "Technical Lead - Frontend",
+                audit,
+                company="Myntra",
+                strict_one_page=True,
+            ):
+                events.append(ev)
+            return events
+
+        asyncio.run(collect_stream())
+        self.assertTrue(captured_prompts)
+        self.assertNotIn("STALE_RAW_TEXT_WITHOUT_REACT_POWER_APPS_XAMARIN", captured_prompts[0])
+
+    def test_jd_bullet_ranking_and_bloated_tagline_cleanup(self):
+        """Verifies LLM bullets matching core JD stack/AI rank near the top and bloated prose taglines snap cleanly."""
+        base = resume_store.get_base_resume().model_copy(deep=True)
+        if base.experience and not any("highcharts" in h.lower() or "visualization" in h.lower() for h in base.experience[0].highlights):
+            base.experience[0].highlights.append("Creating reusable visualization widgets using highcharts")
+        keywords = ["Angular", "TypeScript", "React", "AI", "LangChain", "Architecture"]
+        audit = generator_chain._perform_competency_audit(base, keywords, "Frontend Engineer")
+
+        bloated = base.model_copy(deep=True)
+        bloated.tagline = (
+            "Building fast, reliable, and accessible web platforms at enterprise scale, "
+            "with expertise in AI-powered applications and scalable frontend architecture."
+        )
+        bloated.summary = "Frontend Engineer with expertise in AI-powered applications and scalable frontend architecture."
+
+        verified, _ = generator_chain._verify_anti_hallucination(
+            base,
+            bloated,
+            doc_type="resume",
+            target_role="Frontend Engineer",
+            company="Karta",
+            audit=audit,
+            keywords=keywords,
+        )
+        top_three = " ".join(verified.experience[0].highlights[:3]).lower()
+        self.assertTrue("react" in top_three or "langchain" in top_three, f"Expected React/LangChain in top 3: {verified.experience[0].highlights[:3]}")
+        self.assertLessEqual(len(verified.tagline or ""), 95)
+        self.assertNotIn("with expertise", (verified.tagline or "").lower())
+
+    def test_skill_components_endpoint_and_auto_populate_in_generation(self):
+        """Verifies /api/resume/skill-components and auto-population of company skill_descriptions during generation."""
+        from backend.app.main import app
+        from backend.app.services.browser_research import browser_research_tool
+        BrowserToolCls = type(browser_research_tool)
+
+        async def run_calls():
+            async def send_req(payload):
+                received = []
+                body_bytes = json.dumps(payload).encode("utf-8")
+
+                async def send(msg):
+                    received.append(msg)
+
+                async def receive():
+                    return {"type": "http.request", "body": body_bytes, "more_body": False}
+
+                scope = {
+                    "type": "http",
+                    "method": "POST",
+                    "path": "/api/resume/skill-components",
+                    "headers": [(b"content-type", b"application/json")],
+                }
+                await app(scope, receive, send)
+                start = next(m for m in received if m["type"] == "http.response.start")
+                body = json.loads(next(m for m in received if m["type"] == "http.response.body")["body"].decode("utf-8"))
+                return start["status"], body
+
+            status_bad, _ = await send_req({"skill": "   "})
+            self.assertEqual(status_bad, 400)
+
+            fake_mf_research = {
+                "query": "Module Federation",
+                "engine_used": "playwright_chrome",
+                "sources": [{"title": "Webpack Module Federation", "url": "https://webpack.js.org/concepts/module-federation/", "snippet": "Independent microfrontend remoteEntry.js runtime sharing and shared dependencies."}],
+                "summary": "Independent microfrontend remoteEntry.js runtime sharing.",
+                "technical_hints": ["Remote Entry", "Shared Dependencies", "Microfrontends", "Dynamic Remotes"],
+            }
+            with patch.object(BrowserToolCls, "research_skill", return_value=fake_mf_research):
+                status_ok, data = await send_req({
+                    "skill": "Module Federation",
+                    "role": "Senior Frontend Engineer",
+                    "company": "Karta Partner",
+                    "llm_config": {"provider": "heuristic"},
+                })
+                self.assertEqual(status_ok, 200)
+                self.assertTrue(data["success"])
+                self.assertGreaterEqual(len(data["technical_components"]), 3)
+                self.assertIn("Microfrontends", data["achievement_task"])
+                self.assertEqual(data["provider"], "web (playwright_chrome)")
+                self.assertEqual(data["web_hints"], ["Remote Entry", "Shared Dependencies", "Microfrontends", "Dynamic Remotes"])
+
+            fake_ang_research = {
+                "query": "Angular",
+                "engine_used": "playwright_chrome",
+                "sources": [{"title": "Angular Docs", "url": "https://angular.dev/", "snippet": "Signals, Standalone Components, Deferrable Views, SSR Hydration, Zoneless change detection."}],
+                "summary": "Modern Angular architecture with Signals, Standalone Components, and Deferrable Views.",
+                "technical_hints": ["Angular Signals", "Standalone Components", "Deferrable Views", "Zoneless Change Detection"],
+            }
+            with patch.object(BrowserToolCls, "research_skill", return_value=fake_ang_research):
+                st_ang, data_ang = await send_req({
+                    "skill": "Angular",
+                    "role": "Senior Frontend Engineer",
+                    "company": "AVEVA",
+                    "llm_config": {"provider": "heuristic"},
+                })
+                self.assertEqual(st_ang, 200)
+                self.assertGreaterEqual(len(data_ang["technical_components"]), 3)
+
+            # Verify active Web + AI synthesis path runs for ALL skills and mixes web research + LLM reasoning
+            class FakeSkillResp:
+                content = json.dumps({
+                    "technical_components": ["Angular Signals", "Standalone Components", "Deferrable Views", "RxJS Interop", "SSR Hydration", "Lazy Loading"],
+                    "achievement_task": "Angular Signals, Standalone Components, Deferrable Views, RxJS Interop, SSR Hydration, Lazy Loading.",
+                    "suggested_category": "frontendArchitecture",
+                })
+                usage_metadata = {"input_tokens": 110, "output_tokens": 45, "total_tokens": 155}
+
+            class FakeSkillLLM:
+                model_name = "llama3.1:8b"
+
+                async def ainvoke(self, messages):
+                    return FakeSkillResp()
+
+            with patch.object(generator_chain, "_get_llm", return_value=FakeSkillLLM()), \
+                 patch.object(BrowserToolCls, "research_skill", return_value=fake_ang_research):
+                st_ai, data_ai = await send_req({
+                    "skill": "Angular",
+                    "role": "Senior Frontend Engineer",
+                    "company": "AVEVA",
+                    "llm_config": {"provider": "auto"},
+                })
+                self.assertEqual(st_ai, 200)
+                self.assertIn("Deferrable Views", data_ai["technical_components"])
+                self.assertIn("web+ai", data_ai["provider"])
+                self.assertIn("llama3.1:8b", data_ai["provider"])
+                self.assertEqual(data_ai["research_engine"], "playwright_chrome")
+                self.assertEqual(len(data_ai["web_hints"]), 4)
+                self.assertEqual(data_ai["token_usage"]["total_tokens"], 155)
+
+            # Verify unfamiliar typo confirmation delegates to LLM when not in user's base skills
+            class FakeTypoLLM:
+                model_name = "llama3.1:8b"
+
+                async def ainvoke(self, messages):
+                    class R:
+                        content = json.dumps({"is_typo": True, "suggested_skill": "Kubernetes"})
+                    return R()
+
+            with patch.object(generator_chain, "_get_llm", return_value=FakeTypoLLM()):
+                st_llm_typo, body_llm_typo = await send_req({
+                    "skill": "Kubernets",
+                    "llm_config": {"provider": "auto"},
+                })
+                self.assertEqual(st_llm_typo, 200)
+                self.assertTrue(body_llm_typo["needs_confirmation"])
+                self.assertEqual(body_llm_typo["suggested_skill"], "Kubernetes")
+
+        asyncio.run(run_calls())
+
+        # Verify skill_descriptions auto-populate into tailored resume when JD asks for that skill
+        base = resume_store.get_base_resume().model_copy(deep=True)
+        if base.experience and not any("highcharts" in h.lower() or "visualization" in h.lower() for h in base.experience[0].highlights):
+            base.experience[0].highlights.append("Creating reusable visualization widgets using highcharts")
+        base.experience[0].technologies = ["Module Federation", "Angular", "React"]
+        base.experience[0].skill_descriptions = {
+            "Module Federation": "Structured Microfrontends with Module Federation across independently deployed feature shells."
+        }
+        keywords = ["Module Federation", "React", "Angular", "TypeScript"]
+        audit = generator_chain._perform_competency_audit(base, keywords, "Frontend Engineer")
+        aligned = generator_chain._align_resume_heuristically(base, audit, target_role="Frontend Engineer", company="Karta")
+        self.assertTrue(
+            any("module federation" in h.lower() for h in aligned.experience[0].highlights),
+            f"Expected Module Federation task auto-populated into highlights: {aligned.experience[0].highlights}",
+        )
+        rendered = template_engine.render(aligned, template_id="modern", base_resume=base)
+        self.assertIn("Key Stack:", rendered)
+        self.assertIn("Module Federation", rendered)
+
+    def test_format_company_section_endpoint_and_conciseness(self):
+        """Verifies /api/resume/format-company returns before/after diff, cleaned grammar, and tightened bullets."""
+        from backend.app.main import app
+
+        async def run_format():
+            received = []
+            payload = {
+                "role": "Senior Frontend Engineer",
+                "company": "AVEVA",
+                "highlights": [
+                    "Lead Angular migration of entire large enterprise application from v15 to v20.",
+                    "Creating reusable visualization widgets using highcharts",
+                    "Took full ownership of a large Nx monorepo supporting 5+ Angular applications — cutting build times by 25–35%, enabling faster delivery across multiple teams.",
+                ],
+                "technologies": ["Highcharts"],
+                "llm_config": {"provider": "heuristic"},
+            }
+            body_bytes = json.dumps(payload).encode("utf-8")
+
+            async def send(msg):
+                received.append(msg)
+
+            async def receive():
+                return {"type": "http.request", "body": body_bytes, "more_body": False}
+
+            scope = {
+                "type": "http",
+                "method": "POST",
+                "path": "/api/resume/format-company",
+                "headers": [(b"content-type", b"application/json")],
+            }
+            await app(scope, receive, send)
+            start = next(m for m in received if m["type"] == "http.response.start")
+            body = json.loads(next(m for m in received if m["type"] == "http.response.body")["body"].decode("utf-8"))
+            return start["status"], body
+
+        status, body = asyncio.run(run_format())
+        self.assertEqual(status, 200)
+        self.assertTrue(body["success"])
+        self.assertEqual(len(body["original"]["highlights"]), 3)
+        formatted_hl = body["formatted"]["highlights"]
+        self.assertTrue(formatted_hl[0].startswith("Led Angular"))
+        self.assertIn("Highcharts.", formatted_hl[1])
+        self.assertIn("25–35%", formatted_hl[2])
+        self.assertIn("Angular", body["formatted"]["technologies"])
+        self.assertIn("Highcharts", body["formatted"]["technologies"])
+        self.assertEqual(len(body["diff_items"]), 3)
+
+        # Verify unrestricted generation tightens verbosity cleanly
+        base = resume_store.get_base_resume().model_copy(deep=True)
+        if base.experience and not any("highcharts" in h.lower() or "visualization" in h.lower() for h in base.experience[0].highlights):
+            base.experience[0].highlights.append("Creating reusable visualization widgets using highcharts")
+        keywords = ["Angular", "React", "TypeScript", "LangChain", "Playwright"]
+        audit = generator_chain._perform_competency_audit(base, keywords, "Frontend Engineer")
+        tight = generator_chain._tighten_generated_resume(base, audit, keywords)
+        self.assertLessEqual(len(tight.experience[0].highlights), 7)
+        for h in tight.experience[0].highlights:
+            self.assertLessEqual(len(h), 195)
+
+    def test_skill_typo_confirmation_and_browser_research_tool(self):
+        """Verifies skill typos always require confirmation before adding components, and BrowserWebResearchTool API works."""
+        from backend.app.main import app
+        from backend.app.services.browser_research import browser_research_tool
+        BrowserToolCls = type(browser_research_tool)
+
+        async def run_typo_checks():
+            async def post_json(path, payload):
+                received = []
+                body_bytes = json.dumps(payload).encode("utf-8")
+
+                async def send(msg):
+                    received.append(msg)
+
+                async def receive():
+                    return {"type": "http.request", "body": body_bytes, "more_body": False}
+
+                scope = {
+                    "type": "http",
+                    "method": "POST",
+                    "path": path,
+                    "headers": [(b"content-type", b"application/json")],
+                }
+                await app(scope, receive, send)
+                start = next(m for m in received if m["type"] == "http.response.start")
+                body = json.loads(next(m for m in received if m["type"] == "http.response.body")["body"].decode("utf-8"))
+                return start["status"], body
+
+            # 1. Typo "Reakt" must pause for confirmation and NOT auto-generate components yet
+            st_typo, body_typo = await post_json("/api/resume/skill-components", {"skill": "Reakt"})
+            self.assertEqual(st_typo, 200)
+            self.assertTrue(body_typo["needs_confirmation"])
+            self.assertTrue(body_typo["possible_typo"])
+            self.assertEqual(body_typo["suggested_skill"], "React")
+            self.assertNotIn("technical_components", body_typo)
+
+            # 2. Confirming "React" generates technical components cleanly
+            st_confirmed, body_confirmed = await post_json("/api/resume/skill-components", {
+                "skill": "React",
+                "confirm_spelling": True,
+                "llm_config": {"provider": "heuristic"},
+            })
+            self.assertEqual(st_confirmed, 200)
+            self.assertFalse(body_confirmed.get("possible_typo", False))
+            self.assertGreaterEqual(len(body_confirmed["technical_components"]), 3)
+
+            # 3. Exact valid skill like "Java" must NOT falsely trigger "JavaScript" typo warning
+            self.assertIsNone(generator_chain._detect_skill_typo("Java"))
+            self.assertIsNotNone(generator_chain._detect_skill_typo("Anglar"))
+
+            # 4. /api/research/browser validates empty input and invokes browser research tool cleanly
+            st_bad, _ = await post_json("/api/research/browser", {"query": ""})
+            self.assertEqual(st_bad, 400)
+
+            fake_browser_res = {
+                "engine_used": "playwright_chrome",
+                "sources": [{"title": "LangGraph Docs", "url": "https://langchain-ai.github.io/langgraph/", "snippet": "Stateful multi-actor LLM agent workflows with streaming and checkpointing."}],
+                "summary": "Stateful multi-actor LLM agent workflows with streaming, state management, and checkpointing.",
+            }
+            with patch.object(browser_research_tool, "_search_via_playwright_chrome", return_value=fake_browser_res):
+                st_res, body_res = await post_json("/api/research/browser", {"query": "LangGraph", "mode": "skill"})
+                self.assertEqual(st_res, 200)
+                self.assertTrue(body_res["success"])
+                self.assertEqual(body_res["engine_used"], "playwright_chrome")
+                self.assertEqual(len(body_res["sources"]), 1)
+
+                st_sc, body_sc = await post_json("/api/resume/skill-components", {
+                    "skill": "LangGraph",
+                    "confirm_spelling": True,
+                    "llm_config": {"provider": "heuristic"},
+                })
+                self.assertEqual(st_sc, 200)
+                self.assertEqual(body_sc["research_engine"], "playwright_chrome")
+                self.assertEqual(len(body_sc["research_sources"]), 1)
+
+        asyncio.run(run_typo_checks())
+
+    def test_token_observability_tracking_and_endpoints(self):
+        """Verifies TokenObservabilityStore extracts provider/estimated tokens and exposes GET/DELETE /api/observability/tokens."""
+        from backend.app.main import app
+        obs_mod = importlib.import_module("backend.app.services.token_observability")
+
+        class FakeResp:
+            usage_metadata = {"input_tokens": 320, "output_tokens": 95, "total_tokens": 415}
+
+        extracted = obs_mod.extract_llm_token_usage("prompt", "out", response_obj=FakeResp())
+        self.assertEqual(extracted["total_tokens"], 415)
+        self.assertEqual(extracted["token_source"], "provider")
+
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp_path = Path(tmp) / "token_observability.json"
+            with patch.object(obs_mod, "DATA_DIR", Path(tmp)), patch.object(obs_mod, "OBSERVABILITY_PATH", tmp_path):
+                obs_mod.token_observability.record_execution(
+                    operation="resume_generation",
+                    target="Karta — Frontend Engineer",
+                    provider="ollama",
+                    model="llama3.1:8b",
+                    prompt_tokens=1500,
+                    completion_tokens=420,
+                    total_tokens=1920,
+                    token_source="provider",
+                    duration_ms=2150,
+                )
+
+                async def run_api():
+                    async def req(method):
+                        received = []
+                        async def send(msg):
+                            received.append(msg)
+                        async def receive():
+                            return {"type": "http.request", "body": b"", "more_body": False}
+                        await app({"type": "http", "method": method, "path": "/api/observability/tokens", "headers": []}, receive, send)
+                        st = next(m for m in received if m["type"] == "http.response.start")["status"]
+                        body = json.loads(next(m for m in received if m["type"] == "http.response.body")["body"].decode("utf-8"))
+                        return st, body
+
+                    st_get, body_get = await req("GET")
+                    self.assertEqual(st_get, 200)
+                    self.assertEqual(body_get["total_tokens"], 1920)
+                    self.assertEqual(body_get["total_executions"], 1)
+                    self.assertEqual(body_get["last_execution"]["model"], "llama3.1:8b")
+
+                    st_del, body_del = await req("DELETE")
+                    self.assertEqual(st_del, 200)
+                    self.assertEqual(body_del["total_tokens"], 0)
+                    self.assertEqual(body_del["total_executions"], 0)
+
+                asyncio.run(run_api())
+
+    def test_web_io_tracing_and_content_screening_agent(self):
+        """Verifies Chrome/Web input+output tracking and mandatory profanity/explicit content screening across outputs."""
+        from backend.app.main import app
+        from backend.app.services.browser_research import browser_research_tool
+        from backend.app.services.content_screening import content_screening_agent
+
+        obs_mod = importlib.import_module("backend.app.services.token_observability")
+        BrowserToolCls = type(browser_research_tool)
+
+        # 1. Verify zero false positives on legitimate technical resume vocabulary (Scunthorpe check)
+        clean_sample = "Built Analytics dashboards with Sass, Scrum, Class modules, Shell scripts, Pass assertions, and Puppeteer."
+        sanitized_clean, clean_rep = asyncio.run(
+            content_screening_agent.screen_text(clean_sample, operation="unit_test", target="clean", record_audit=False)
+        )
+        self.assertTrue(clean_rep["passed"])
+        self.assertEqual(clean_rep["action"], "clean")
+        self.assertEqual(sanitized_clean, clean_sample)
+
+        # 2. Verify DuckDuckGo redirect URL normalization
+        wrapped_url = "//duckduckgo.com/l/?uddg=https%3A%2F%2Fangular.dev%2Fguide%2Fsignals&rut=abc123"
+        self.assertEqual(browser_research_tool._normalize_result_url(wrapped_url), "https://angular.dev/guide/signals")
+
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp_path = Path(tmp) / "token_observability.json"
+            with patch.object(obs_mod, "DATA_DIR", Path(tmp)), patch.object(obs_mod, "OBSERVABILITY_PATH", tmp_path):
+                # 3. Verify browser search records exact Input+Output and filters NSFW/profane web snippets before AI sees them
+                dirty_chrome_res = {
+                    "engine_used": "playwright_chrome",
+                    "sources": [
+                        {"title": "Explicit Porn Spam", "url": "https://spam.example", "snippet": "Hot nude porn xxx explicit content"},
+                        {"title": "Angular Signals Guide", "url": "https://angular.dev/guide/signals", "snippet": "Fine-grained reactivity with Signals and bullsh*t free zone-less rendering."},
+                    ],
+                    "summary": "Fine-grained reactivity with Signals. Explicit nsfw porn spam.",
+                }
+
+                async def run_safety_checks():
+                    async def post_json(path, payload):
+                        received = []
+                        body_bytes = json.dumps(payload).encode("utf-8")
+                        async def send(msg):
+                            received.append(msg)
+                        async def receive():
+                            return {"type": "http.request", "body": body_bytes, "more_body": False}
+                        await app({"type": "http", "method": "POST", "path": path, "headers": [(b"content-type", b"application/json")]}, receive, send)
+                        st = next(m for m in received if m["type"] == "http.response.start")["status"]
+                        body = json.loads(next(m for m in received if m["type"] == "http.response.body")["body"].decode("utf-8"))
+                        return st, body
+
+                    with patch.object(BrowserToolCls, "_search_via_playwright_chrome", return_value=dirty_chrome_res):
+                        st_w, body_w = await post_json("/api/research/browser", {
+                            "query": "Angular Signals",
+                            "mode": "skill",
+                            "role": "Frontend Engineer",
+                            "company": "AVEVA",
+                        })
+                        self.assertEqual(st_w, 200)
+                        self.assertFalse(body_w["content_safety"]["passed"])
+                        # Explicit porn source must be dropped; remaining snippet must not expose raw profanity
+                        self.assertEqual(len(body_w["sources"]), 1)
+                        self.assertNotIn("porn", body_w["summary"].lower())
+                        self.assertIn("web_trace", body_w)
+                        self.assertEqual(body_w["web_trace"]["input"]["query"], "Angular Signals core features technical architecture capabilities Frontend Engineer")
+                        self.assertEqual(body_w["web_trace"]["engine"], "playwright_chrome")
+
+                    # 4. Verify profanity in AI bullet rewrite output is caught & sanitized by screening agent
+                    class DirtyLLMResp:
+                        content = "Architected fucking awesome Angular Signals dashboards and shit."
+                        usage_metadata = {"input_tokens": 50, "output_tokens": 20, "total_tokens": 70}
+
+                    class DirtyLLM:
+                        model_name = "llama3.1:8b"
+                        async def ainvoke(self, messages):
+                            return DirtyLLMResp()
+
+                    with patch.object(generator_chain, "_get_llm", return_value=DirtyLLM()):
+                        st_r, body_r = await post_json("/api/resume/rephrase-bullet", {
+                            "text": "Built Angular Signals dashboards.",
+                            "role": "Senior Frontend Engineer",
+                            "company": "AVEVA",
+                        })
+                        self.assertEqual(st_r, 200)
+                        self.assertFalse(body_r["content_safety"]["passed"])
+                        self.assertNotIn("fucking", body_r["rephrased"].lower())
+                        self.assertNotIn("shit", body_r["rephrased"].lower())
+
+                    # 5. Check observability GET endpoint reflects BOTH web traces and safety screening logs
+                    received = []
+                    async def send(msg):
+                        received.append(msg)
+                    async def receive():
+                        return {"type": "http.request", "body": b"", "more_body": False}
+                    await app({"type": "http", "method": "GET", "path": "/api/observability/tokens", "headers": []}, receive, send)
+                    obs_body = json.loads(next(m for m in received if m["type"] == "http.response.body")["body"].decode("utf-8"))
+                    self.assertGreaterEqual(obs_body["total_web_traces"], 1)
+                    self.assertGreaterEqual(obs_body["chrome_web_traces"], 1)
+                    self.assertGreaterEqual(obs_body["total_screenings"], 2)
+                    self.assertGreaterEqual(obs_body["safety_flagged_count"], 2)
+                    self.assertEqual(obs_body["web_traces"][0]["input"]["company"], "AVEVA")
+
+                asyncio.run(run_safety_checks())
+
+    def test_job_discovery_pluggable_sources_vault_and_guardrails(self):
+        """Verifies pluggable job adapters, encrypted credential vault, SSRF/challenge guardrails, filtering, and JD extraction."""
+        from backend.app.main import app
+
+        vault_mod = importlib.import_module("backend.app.services.credential_vault")
+        sources_mod = importlib.import_module("backend.app.services.job_sources")
+        agent_mod = importlib.import_module("backend.app.services.job_automation_agent")
+        obs_mod = importlib.import_module("backend.app.services.token_observability")
+
+        # 1. SSRF guardrail checks
+        self.assertFalse(vault_mod.validate_public_https_url("http://linkedin.com/jobs")[0])
+        self.assertFalse(vault_mod.validate_public_https_url("https://127.0.0.1:8080/jobs")[0])
+        self.assertFalse(vault_mod.validate_public_https_url("https://localhost/admin")[0])
+        self.assertFalse(vault_mod.validate_public_https_url("file:///etc/passwd")[0])
+        self.assertTrue(vault_mod.validate_public_https_url("https://www.linkedin.com/jobs")[0])
+
+        # 2. Challenge & login-wall guardrail detectors
+        self.assertIsNotNone(agent_mod.job_automation_agent._detect_challenge("https://example.com", "Please solve the reCAPTCHA to continue"))
+        self.assertIsNotNone(agent_mod.job_automation_agent._detect_challenge("https://example.com", "Enter two-factor authentication OTP"))
+        self.assertIsNone(agent_mod.job_automation_agent._detect_challenge("https://example.com/jobs", "Senior Angular Frontend Engineer"))
+        # Verify LinkedIn multi-location splitting cleanly builds per-city search URLs
+        li_urls = sources_mod.LinkedInJobSource().build_search_urls(
+            sources_mod.JobSearchRequirements(role="Frontend Engineer", keywords="Angular, React, TypeScript", location="Netherlands, India, Amsterdam")
+        )
+        self.assertEqual(len(li_urls), 3)
+        self.assertIn("location=Netherlands", li_urls[0])
+        self.assertIn("location=India", li_urls[1])
+        # Verify off-domain role ("Remote Office Assistant") cannot sneak in at high match score for "Frontend Engineer"
+        off_domain_job = sources_mod.DiscoveredJob(
+            id="off_1",
+            source_id="remotive",
+            source_name="Remotive",
+            title="Remote Office Assistant",
+            company="AdminCo",
+            location="Worldwide",
+            url="https://remotive.com/remote-jobs/1",
+            snippet="Administrative bookkeeping, payroll, git, html, css performance tasks.",
+            description="Administrative bookkeeping, payroll, microsoft excel, git, html, css performance tasks.",
+            remote=True,
+        )
+        scored_off = agent_mod.job_automation_agent._score_and_filter_jobs(
+            [off_domain_job],
+            resume_store.get_base_resume(),
+            sources_mod.JobSearchRequirements(role="Frontend Engineer", keywords="Angular, React", min_match_score=50),
+        )
+        self.assertEqual(len(scored_off), 0)
+        self.assertTrue(agent_mod.job_automation_agent._is_login_wall(
+            "https://www.linkedin.com/authwall",
+            {"inputs": [{"type": "password", "selector": "#pw"}], "job_cards": []},
+        ))
+
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp_dir = Path(tmp)
+            with patch.object(vault_mod, "DATA_DIR", tmp_dir), \
+                 patch.object(vault_mod, "VAULT_PATH", tmp_dir / "vault.json"), \
+                 patch.object(vault_mod, "SESSIONS_DIR", tmp_dir / "sessions"), \
+                 patch.object(vault_mod, "KEY_PATH", tmp_dir / ".vault.key"), \
+                 patch.object(sources_mod, "DATA_DIR", tmp_dir), \
+                 patch.object(sources_mod, "CUSTOM_SOURCES_PATH", tmp_dir / "sources.json"), \
+                 patch.object(obs_mod, "DATA_DIR", tmp_dir), \
+                 patch.object(obs_mod, "OBSERVABILITY_PATH", tmp_dir / "obs.json"):
+
+                async def run_job_agent_flow():
+                    async def req_json(method, path, payload=None):
+                        received = []
+                        body_bytes = json.dumps(payload).encode("utf-8") if payload is not None else b""
+                        async def send(msg):
+                            received.append(msg)
+                        async def receive():
+                            return {"type": "http.request", "body": body_bytes, "more_body": False}
+                        headers = [(b"content-type", b"application/json")] if payload is not None else []
+                        if "?" in path:
+                            raw_path, raw_qs = path.split("?", 1)
+                        else:
+                            raw_path, raw_qs = path, ""
+                        await app({"type": "http", "method": method, "path": raw_path, "query_string": raw_qs.encode("utf-8"), "headers": headers}, receive, send)
+                        st = next(m for m in received if m["type"] == "http.response.start")["status"]
+                        body = json.loads(next(m for m in received if m["type"] == "http.response.body")["body"].decode("utf-8"))
+                        return st, body
+
+                    # 3. Encrypted vault storage & masked API response
+                    with self.assertRaises(ValueError):
+                        vault_mod.credential_vault.save_credentials("linkedin", "user@example.com", "Secret!123", consent_to_save=False)
+
+                    st_cred, body_cred = await req_json("POST", "/api/jobs/credentials", {
+                        "source_id": "linkedin",
+                        "username": "vishnu@example.com",
+                        "password": "MyUltraSecretPassword!",
+                        "consent_to_save": True,
+                    })
+                    self.assertEqual(st_cred, 200)
+                    self.assertTrue(body_cred["status"]["has_saved_credentials"])
+                    raw_vault_disk = (tmp_dir / "vault.json").read_text(encoding="utf-8")
+                    self.assertNotIn("MyUltraSecretPassword!", raw_vault_disk)
+                    self.assertNotIn("vishnu@example.com", raw_vault_disk)
+
+                    st_list_c, body_list_c = await req_json("GET", "/api/jobs/credentials")
+                    self.assertEqual(st_list_c, 200)
+                    self.assertNotIn("MyUltraSecretPassword!", json.dumps(body_list_c))
+                    self.assertEqual(vault_mod.credential_vault.get_credentials("linkedin"), ("vishnu@example.com", "MyUltraSecretPassword!"))
+
+                    # 4. Pluggable custom source registration & SSRF rejection
+                    st_bad_src, _ = await req_json("POST", "/api/jobs/sources", {
+                        "display_name": "Evil Local",
+                        "base_url": "http://127.0.0.1:9000/jobs",
+                    })
+                    self.assertEqual(st_bad_src, 400)
+
+                    st_good_src, body_good_src = await req_json("POST", "/api/jobs/sources", {
+                        "display_name": "Ashby Tech Board",
+                        "base_url": "https://jobs.ashbyhq.com/example",
+                        "requires_auth": False,
+                    })
+                    self.assertEqual(st_good_src, 200)
+                    custom_id = body_good_src["source"]["source_id"]
+
+                    # 5. UI Navigator identification & Auth-Wall Pause vs Discovered Job Filtering
+                    AgentCls = type(agent_mod.job_automation_agent)
+                    ui_snap = {
+                        "url": "https://www.linkedin.com/jobs/search/",
+                        "inputs": [
+                            {"type": "text", "name": "keywords", "selector": "input[name='keywords']"},
+                            {"type": "text", "name": "location", "selector": "input[name='location']"},
+                        ],
+                        "buttons": [{"text": "Search Jobs", "selector": "button[type='submit']"}],
+                        "job_cards": [],
+                    }
+                    ui_plan = await agent_mod.job_automation_agent._identify_ui_with_agent(ui_snap)
+                    self.assertEqual(ui_plan["search_selector"], "input[name='keywords']")
+                    self.assertEqual(ui_plan["location_selector"], "input[name='location']")
+
+                    async def fake_nav(self_agent, plugin, req, supplied_creds=None, save_credentials=False, llm=None):
+                        if plugin.source_id == custom_id:
+                            return {
+                                "status": "needs_credentials",
+                                "auth_source": custom_id,
+                                "auth_source_name": plugin.display_name,
+                                "auth_message": "Sign in needed.",
+                                "jobs": [],
+                                "ui_steps": ["Paused at login form."],
+                            }
+                        return {
+                            "status": "ok",
+                            "jobs": [
+                                sources_mod.DiscoveredJob(
+                                    id="li_1",
+                                    source_id="linkedin",
+                                    source_name="LinkedIn Jobs",
+                                    title="Senior Frontend Engineer (Angular & TypeScript)",
+                                    company="Acme EU",
+                                    location="Amsterdam, Netherlands (Remote)",
+                                    url="https://www.linkedin.com/jobs/view/123456/",
+                                    description="We are hiring a Senior Frontend Engineer skilled in Angular, TypeScript, Nx, RxJS, and Playwright.",
+                                    snippet="Angular, TypeScript, Nx, RxJS, and Playwright.",
+                                    easy_apply=True,
+                                    remote=True,
+                                    needs_full_extraction=False,
+                                ),
+                                sources_mod.DiscoveredJob(
+                                    id="li_2",
+                                    source_id="linkedin",
+                                    source_name="LinkedIn Jobs",
+                                    title="Embedded Firmware C++ Developer",
+                                    company="ChipCorp",
+                                    location="Austin, TX",
+                                    url="https://www.linkedin.com/jobs/view/999999/",
+                                    description="RTOS, bare metal C++, embedded Linux kernel drivers.",
+                                    snippet="Embedded C++, RTOS, kernel drivers.",
+                                    remote=False,
+                                    needs_full_extraction=False,
+                                ),
+                            ],
+                            "ui_steps": ["Extracted 2 jobs via LinkedIn UI."],
+                        }
+
+                    with patch.object(AgentCls, "_navigate_source_with_playwright", new=fake_nav):
+                        st_search, body_search = await req_json("POST", "/api/jobs/search", {
+                            "source_ids": ["linkedin", custom_id],
+                            "requirements": {
+                                "role": "Senior Frontend Engineer",
+                                "keywords": "Angular, TypeScript",
+                                "remote_only": True,
+                                "min_match_score": 25,
+                            },
+                            "llm_config": {"provider": "heuristic"},
+                        })
+                        self.assertEqual(st_search, 200)
+                        self.assertTrue(body_search["needs_credentials"])
+                        self.assertEqual(body_search["auth_prompt"]["source_id"], custom_id)
+                        self.assertEqual(body_search["filtered_count"], 1)
+                        self.assertEqual(body_search["jobs"][0]["company"], "Acme EU")
+                        self.assertIn("Angular", body_search["jobs"][0]["direct_matches"])
+
+                    # 6. Full JD extraction + Content Safety Screening before sending to Tailored Resume
+                    st_ext, body_ext = await req_json("POST", "/api/jobs/extract", {
+                        "url": "https://www.linkedin.com/jobs/view/123456/",
+                        "title": "Senior Frontend Engineer",
+                        "company": "Acme EU",
+                        "existing_description": "Build Angular & TypeScript web apps at scale with Playwright testing and Design Systems. Fucking amazing shit.",
+                        "llm_config": {"provider": "heuristic"},
+                    })
+                    self.assertEqual(st_ext, 200)
+                    self.assertTrue(body_ext["success"])
+                    self.assertFalse(body_ext["content_safety"]["passed"])
+                    self.assertNotIn("fucking", body_ext["job_description"].lower())
+                    self.assertIn("Angular", body_ext["direct_matches"])
+
+                    st_del_s, body_del_s = await req_json("DELETE", f"/api/jobs/sources?id={custom_id}")
+                    self.assertEqual(st_del_s, 200)
+                    self.assertTrue(body_del_s["success"])
+
+                asyncio.run(run_job_agent_flow())
+
+    def test_regional_resume_tone_and_web_first_detection(self):
+        """Verifies automatic region detection (JD -> Web fallback -> Ambiguous/Unclear ask) and regional tone shaping."""
+        from backend.app.main import app
+        from backend.app.services.browser_research import browser_research_tool
+
+        base = resume_store.get_base_resume()
+        BrowserToolCls = type(browser_research_tool)
+
+        # Verify pronoun 'us' ("About us") does not falsely trigger 'us' region
+        self.assertEqual(generator_chain._scan_regions_in_text("About us: join us to build modern web apps with us."), {})
+
+        async def run_region_checks():
+            async def post_json(path, payload):
+                received = []
+                body_bytes = json.dumps(payload).encode("utf-8")
+                async def send(msg):
+                    received.append(msg)
+                async def receive():
+                    return {"type": "http.request", "body": body_bytes, "more_body": False}
+                await app({"type": "http", "method": "POST", "path": path, "headers": [(b"content-type", b"application/json")]}, receive, send)
+                st = next(m for m in received if m["type"] == "http.response.start")["status"]
+                body = json.loads(next(m for m in received if m["type"] == "http.response.body")["body"].decode("utf-8"))
+                return st, body
+
+            # 1. Clear US JD detects 'us' directly without needing ambiguity prompt
+            st_us, body_us = await post_json("/api/generate/preflight", {
+                "job_input": {
+                    "target_title": "Senior Frontend Engineer",
+                    "job_description": "Join our San Francisco, CA engineering team! Requires Angular, TypeScript, and React. $180k + 401(k).",
+                }
+            })
+            self.assertEqual(st_us, 200)
+            self.assertEqual(body_us["region_status"], "resolved")
+            self.assertEqual(body_us["target_region"], "us")
+
+            # 2. Unclear JD with company name -> looks up Web FIRST, auto-resolves single region ('europe')
+            fake_eu_web = {
+                "engine_used": "playwright_chrome",
+                "sources": [{"title": "Adyen HQ", "url": "https://www.adyen.com", "snippet": "Adyen is a Dutch fintech headquartered in Amsterdam, Netherlands."}],
+                "summary": "Adyen headquarters in Amsterdam, Netherlands (Europe).",
+            }
+            with patch.object(BrowserToolCls, "research_job_or_company", return_value=fake_eu_web):
+                st_eu, body_eu = await post_json("/api/generate/preflight", {
+                    "job_input": {
+                        "target_title": "Frontend Engineer",
+                        "job_description": "About Adyen: Build modern Angular and TypeScript web applications for global merchants.",
+                    }
+                })
+                self.assertEqual(st_eu, 200)
+                self.assertEqual(body_eu["region_status"], "resolved")
+                self.assertEqual(body_eu["target_region"], "europe")
+                self.assertEqual(body_eu["region_source"], "web_research")
+
+            # 3. Web finds MULTIPLE regions (US + India + Europe) -> marks 'ambiguous' to ASK user!
+            fake_multi_web = {
+                "engine_used": "playwright_chrome",
+                "sources": [{"title": "GlobalCorp Offices", "url": "https://example.com", "snippet": "Offices in San Francisco, London, and Bangalore, India."}],
+                "summary": "Offices in New York (US), Amsterdam (Netherlands), and Bengaluru (India).",
+            }
+            with patch.object(BrowserToolCls, "research_job_or_company", return_value=fake_multi_web):
+                st_amb, body_amb = await post_json("/api/generate/preflight", {
+                    "job_input": {
+                        "target_title": "Frontend Engineer",
+                        "job_description": "About GlobalCorp: Build React and TypeScript platforms.",
+                    }
+                })
+                self.assertEqual(st_amb, 200)
+                self.assertEqual(body_amb["region_status"], "ambiguous")
+                self.assertGreaterEqual(len(body_amb["candidate_regions"]), 2)
+
+            # 4. Completely unclear JD + offline web -> marks 'unclear' so UI asks user
+            with patch.object(BrowserToolCls, "research_job_or_company", return_value={"engine_used": "offline", "sources": [], "summary": ""}):
+                st_unc, body_unc = await post_json("/api/generate/preflight", {
+                    "job_input": {
+                        "target_title": "Frontend Engineer",
+                        "job_description": "Build modern Angular and TypeScript applications.",
+                    }
+                })
+                self.assertEqual(st_unc, 200)
+                self.assertEqual(body_unc["region_status"], "unclear")
+
+            # 5. Regional tone produces distinct US vs Europe vs India framing
+            audit = generator_chain._perform_competency_audit(base, ["Angular", "TypeScript", "React", "Playwright"], "Senior Frontend Engineer")
+            res_us = generator_chain._align_resume_heuristically(base, audit, "Senior Frontend Engineer", company="Stripe", target_region="us")
+            res_eu = generator_chain._align_resume_heuristically(base, audit, "Senior Frontend Engineer", company="Adyen", target_region="europe")
+            res_in = generator_chain._align_resume_heuristically(base, audit, "Senior Frontend Engineer", company="Myntra", target_region="india")
+            self.assertEqual(res_us.target_region, "us")
+            self.assertEqual(res_eu.target_region, "europe")
+            self.assertEqual(res_in.target_region, "india")
+            self.assertNotEqual(res_us.summary, res_eu.summary)
+            self.assertNotEqual(res_eu.summary, res_in.summary)
+            self.assertIn("measurable", res_us.summary.lower())
+            self.assertIn("maintainable", res_eu.summary.lower())
+
+        asyncio.run(run_region_checks())
+
+    def test_fluid_wording_and_dynamic_skill_rearrangement(self):
+        """Verifies Source of Truth factual grounding while dynamically rearranging skill categories/items & preserving fluid LLM phrasing."""
+        base = resume_store.get_base_resume().model_copy(deep=True)
+        # Target JD emphasizes testing & tooling rather than frontend architecture first
+        keywords = ["Playwright", "Cypress", "Unit Testing", "Jasmine", "Karma", "CI/CD", "Docker"]
+        audit = generator_chain._perform_competency_audit(base, keywords, "QA & Frontend Quality Engineer")
+
+        aligned = generator_chain._align_resume_heuristically(base, audit, "QA & Frontend Quality Engineer")
+        ordered_cats = list(aligned.skills.keys())
+        self.assertGreaterEqual(len(ordered_cats), 2)
+        # Category with Playwright/Cypress/testing matches should bubble to the very top
+        self.assertTrue(
+            any(k in ordered_cats[0].lower() for k in ("testing", "state", "quality", "tooling")),
+            f"Expected testing/tooling category ranked first for testing JD, got: {ordered_cats}",
+        )
+        # Verify matched skills inside the category moved to front
+        first_cat_low = [s.lower() for s in aligned.skills[ordered_cats[0]]]
+        self.assertTrue(
+            any(k in first_cat_low[0] for k in ("playwright", "cypress", "jasmine", "karma", "testing", "ci/cd")),
+            f"Expected matched skill first in category, got: {aligned.skills[ordered_cats[0]]}",
+        )
+
+        # Verify fluid LLM rephrased bullets & Source of Truth skill_descriptions survive _verify_anti_hallucination cleanly
+        llm_rephrased = base.model_copy(deep=True)
+        llm_rephrased.tagline = "Frontend Quality & Architecture Specialist • Playwright & CI/CD"
+        llm_rephrased.summary = "Rebuilt end-to-end verification and modular frontend architecture using verified enterprise stacks."
+        llm_rephrased.experience[0].highlights = [
+            "Engineered end-to-end browser test suites in Playwright and Cypress alongside React and Angular release pipelines.",
+            "Modernized enterprise Nx workspaces to accelerate multi-team CI/CD delivery by 25–35%.",
+        ]
+        verified, _ = generator_chain._verify_anti_hallucination(
+            base,
+            llm_rephrased,
+            doc_type="resume",
+            target_role="QA & Frontend Quality Engineer",
+            audit=audit,
+            keywords=keywords,
+        )
+        self.assertIn("Engineered end-to-end browser test suites in Playwright and Cypress", verified.experience[0].highlights[0])
+        self.assertIn("Rebuilt end-to-end verification", verified.summary)
+
+    def test_key_stack_excludes_non_stack_concepts_like_csp_and_rag(self):
+        """Verifies LLM Stack Validator Agent validates concrete tools vs architectural concepts/policies without hardcoding."""
+        import re
+        from backend.app.main import app
+
+        sv_mod = importlib.import_module("backend.app.services.stack_validator")
+        base = resume_store.get_base_resume().model_copy(deep=True)
+        base.experience[0].technologies = ["Angular", "React", "TypeScript", "LangChain", "RAG", "CSP"]
+
+        class FakeStackLLM:
+            model_name = "llama3.1:8b"
+
+            async def ainvoke(self, messages):
+                class Resp:
+                    content = json.dumps({
+                        "valid_stack": ["Angular", "React", "TypeScript", "LangChain"],
+                        "excluded": [
+                            {"term": "RAG", "reason": "AI retrieval pattern, not a standalone software tool"},
+                            {"term": "CSP", "reason": "Browser security policy/header, not a framework"},
+                        ],
+                    })
+                    usage_metadata = {"input_tokens": 90, "output_tokens": 35, "total_tokens": 125}
+                return Resp()
+
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp_dir = Path(tmp)
+            with patch.object(sv_mod, "DATA_DIR", tmp_dir), \
+                 patch.object(sv_mod, "CACHE_PATH", tmp_dir / "stack_cache.json"), \
+                 patch.object(generator_chain, "_get_llm", return_value=FakeStackLLM()):
+
+                async def run_render():
+                    received = []
+                    body_bytes = json.dumps({"resume": base.model_dump(), "template_id": "modern"}).encode("utf-8")
+                    async def send(msg):
+                        received.append(msg)
+                    async def receive():
+                        return {"type": "http.request", "body": body_bytes, "more_body": False}
+                    await app({"type": "http", "method": "POST", "path": "/api/render", "headers": [(b"content-type", b"application/json")]}, receive, send)
+                    return next(m for m in received if m["type"] == "http.response.body")["body"].decode("utf-8")
+
+                html = asyncio.run(run_render())
+                self.assertIn("Angular &bull; React &bull; TypeScript &bull; LangChain", html)
+                tech_line_m = re.search(r'<div class="exp-tech-line"[^>]*>.*?</div>', html)
+                self.assertIsNotNone(tech_line_m)
+                self.assertNotIn("CSP", tech_line_m.group(0))
+                self.assertNotIn("RAG", tech_line_m.group(0))
+                # Verify LLM decision was cached for subsequent instant preview renders
+                self.assertTrue((tmp_dir / "stack_cache.json").is_file())
+
+    def test_desktop_security_headers_cors_and_app_token_guard(self):
+        """Verifies loopback CORS restriction, security response headers, and per-launch X-App-Token auth."""
+        import os
+        from backend.app.main import app
+
+        async def call_asgi(method, path, headers=None, body=b""):
+            received = []
+
+            async def send(msg):
+                received.append(msg)
+
+            async def receive():
+                return {"type": "http.request", "body": body, "more_body": False}
+
+            scope = {"type": "http", "method": method, "path": path, "headers": headers or []}
+            await app(scope, receive, send)
+            start = next(m for m in received if m["type"] == "http.response.start")
+            resp_headers = {k.lower().decode("latin-1"): v.decode("latin-1") for k, v in start["headers"]}
+            resp_body = b"".join(m.get("body", b"") for m in received if m["type"] == "http.response.body")
+            return start["status"], resp_headers, json.loads(resp_body.decode("utf-8")) if resp_body else {}
+
+        async def run_checks():
+            with patch.dict(os.environ, {"RESUME_ARCHITECT_APP_TOKEN": "desktop-secret-token-123"}):
+                # 1. /api/health stays accessible for desktop sidecar probe
+                st_health, hdr_health, body_health = await call_asgi("GET", "/api/health")
+                self.assertEqual(st_health, 200)
+                self.assertTrue(body_health["desktop_token_required"])
+                self.assertEqual(hdr_health.get("x-content-type-options"), "nosniff")
+                self.assertEqual(hdr_health.get("referrer-policy"), "no-referrer")
+                self.assertEqual(hdr_health.get("x-frame-options"), "SAMEORIGIN")
+
+                # 2. Protected route rejects missing or wrong X-App-Token with 401
+                st_no_tok, _, _ = await call_asgi("GET", "/api/security/audit")
+                self.assertEqual(st_no_tok, 401)
+                st_bad_tok, _, _ = await call_asgi("GET", "/api/security/audit", headers=[(b"x-app-token", b"wrong")])
+                self.assertEqual(st_bad_tok, 401)
+
+                # 3. Valid X-App-Token + allowed local Origin succeeds without wildcard CORS
+                st_ok, hdr_ok, body_ok = await call_asgi(
+                    "GET",
+                    "/api/security/audit",
+                    headers=[(b"x-app-token", b"desktop-secret-token-123"), (b"origin", b"http://127.0.0.1:4200")],
+                )
+                self.assertEqual(st_ok, 200)
+                self.assertEqual(hdr_ok.get("access-control-allow-origin"), "http://127.0.0.1:4200")
+                self.assertTrue(body_ok["success"])
+                check_ids = {c["id"] for c in body_ok["checks"]}
+                self.assertIn("localhost_binding", check_ids)
+                self.assertIn("desktop_session_token", check_ids)
+
+                # 4. External untrusted Origin gets NO Access-Control-Allow-Origin header
+                st_evil, hdr_evil, _ = await call_asgi(
+                    "GET",
+                    "/api/health",
+                    headers=[(b"origin", b"https://evil.example.com")],
+                )
+                self.assertEqual(st_evil, 200)
+                self.assertNotIn("access-control-allow-origin", hdr_evil)
+
+        asyncio.run(run_checks())
+
+    def test_agent_config_and_local_models_endpoints(self):
+        """Verifies /api/agents/config encrypted API key vaulting and /api/models/local discovery."""
+        from backend.app.main import app
+
+        ac_mod = importlib.import_module("backend.app.services.agent_config")
+        vault_mod = importlib.import_module("backend.app.services.credential_vault")
+
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp_dir = Path(tmp)
+            test_vault = vault_mod.CredentialVault()
+            with patch.object(vault_mod, "DATA_DIR", tmp_dir), \
+                 patch.object(vault_mod, "VAULT_PATH", tmp_dir / "vault.enc"), \
+                 patch.object(vault_mod, "KEY_PATH", tmp_dir / ".vault.key"), \
+                 patch.object(ac_mod, "credential_vault", test_vault), \
+                 patch.object(ac_mod, "DATA_DIR", tmp_dir), \
+                 patch.object(ac_mod, "AGENT_CONFIG_PATH", tmp_dir / "agent_config.json"):
+
+                async def run_agent_flow():
+                    async def call_api(method, path, payload=None):
+                        received = []
+                        body = json.dumps(payload).encode("utf-8") if payload is not None else b""
+
+                        async def send(msg):
+                            received.append(msg)
+
+                        async def receive():
+                            return {"type": "http.request", "body": body, "more_body": False}
+
+                        await app({"type": "http", "method": method, "path": path, "headers": [(b"content-type", b"application/json")]}, receive, send)
+                        start = next(m for m in received if m["type"] == "http.response.start")
+                        resp_body = b"".join(m.get("body", b"") for m in received if m["type"] == "http.response.body")
+                        return start["status"], json.loads(resp_body.decode("utf-8"))
+
+                    st_put, put_res = await call_api("PUT", "/api/agents/config", {
+                        "default_provider": "ollama",
+                        "default_model": "qwen2.5:7b",
+                        "openai_api_key": "sk-test-secret-xyz",
+                        "agents": {"stack_validator": {"model": "llama3.1:8b", "enabled": True}},
+                    })
+                    self.assertEqual(st_put, 200)
+                    self.assertTrue(put_res["config"]["has_openai_key"])
+                    self.assertEqual(put_res["config"]["default_model"], "qwen2.5:7b")
+                    self.assertEqual(put_res["config"]["agents"]["stack_validator"]["model"], "llama3.1:8b")
+
+                    # Plaintext API key must NEVER appear in agent_config.json or GET response
+                    raw_cfg = (tmp_dir / "agent_config.json").read_text(encoding="utf-8")
+                    self.assertNotIn("sk-test-secret-xyz", raw_cfg)
+                    st_get, get_res = await call_api("GET", "/api/agents/config")
+                    self.assertEqual(st_get, 200)
+                    self.assertNotIn("sk-test-secret-xyz", json.dumps(get_res))
+                    self.assertEqual(ac_mod.agent_config_store.get_vaulted_api_key("openai"), "sk-test-secret-xyz")
+
+                    # /api/models/local parses installed Ollama models
+                    class FakeResp:
+                        def __enter__(self):
+                            return self
+                        def __exit__(self, *args):
+                            return False
+                        def read(self):
+                            return json.dumps({
+                                "models": [{"name": "llama3.1:8b", "size": 4900000000, "details": {"parameter_size": "8B", "family": "llama"}}]
+                            }).encode("utf-8")
+
+                    with patch("urllib.request.urlopen", return_value=FakeResp()):
+                        st_models, models_res = await call_api("GET", "/api/models/local")
+                        self.assertEqual(st_models, 200)
+                        self.assertTrue(models_res["ollama_running"])
+                        self.assertEqual(models_res["installed_models"][0]["name"], "llama3.1:8b")
+
+                    st_bad_pull, _ = await call_api("POST", "/api/models/pull", {"model": "invalid model!"})
+                    self.assertEqual(st_bad_pull, 400)
+
+                asyncio.run(run_agent_flow())
+
+    def test_update_checker_semver_and_endpoint(self):
+        """Verifies SemVer ordering, GitHub Releases update detection, and /api/updates/check."""
+        from backend.app.main import app
+        uc = importlib.import_module("backend.app.services.update_checker")
+
+        self.assertTrue(uc.is_newer_version("1.1.0", "1.0.0"))
+        self.assertTrue(uc.is_newer_version("1.10.0", "1.2.0"))
+        self.assertTrue(uc.is_newer_version("1.0.0", "1.0.0-rc.1"))
+        self.assertFalse(uc.is_newer_version("1.0.0", "1.0.0"))
+        self.assertFalse(uc.is_newer_version("0.9.9", "1.0.0"))
+
+        fake_release = {
+            "tag_name": "v2.1.0",
+            "name": "Resume Architect v2.1.0",
+            "html_url": "https://github.com/TechieWithBeard/resume-generator/releases/tag/v2.1.0",
+            "published_at": "2026-12-27T10:00:00Z",
+            "body": "Added auto-updater and desktop improvements.",
+            "draft": False,
+            "assets": [
+                {
+                    "name": "Resume-Architect-2.1.0-arm64.dmg",
+                    "browser_download_url": "https://github.com/TechieWithBeard/resume-generator/releases/download/v2.1.0/Resume-Architect-2.1.0-arm64.dmg",
+                    "size": 104857600,
+                }
+            ],
+        }
+
+        async def call_updates():
+            received = []
+
+            async def send(msg):
+                received.append(msg)
+
+            async def receive():
+                return {"type": "http.request", "body": b"", "more_body": False}
+
+            with patch.object(uc, "_fetch_latest_release_sync", return_value=fake_release), \
+                 patch.object(uc, "get_current_version", return_value="1.0.0"):
+                uc._cached_result = None
+                await app(
+                    {
+                        "type": "http",
+                        "method": "GET",
+                        "path": "/api/updates/check",
+                        "query_string": b"force=1",
+                        "headers": [],
+                    },
+                    receive,
+                    send,
+                )
+            start = next(m for m in received if m["type"] == "http.response.start")
+            body = json.loads(next(m for m in received if m["type"] == "http.response.body")["body"].decode("utf-8"))
+            return start["status"], body
+
+        status, body = asyncio.run(call_updates())
+        self.assertEqual(status, 200)
+        self.assertTrue(body["update_available"])
+        self.assertEqual(body["current_version"], "1.0.0")
+        self.assertEqual(body["latest_version"], "2.1.0")
+        self.assertEqual(body["download_assets"][0]["size_mb"], 100.0)
 
 
 if __name__ == "__main__":

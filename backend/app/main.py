@@ -7,10 +7,11 @@ Engineered to run natively on Uvicorn with zero brittle external framework depen
 import asyncio
 import base64
 import email
+import hmac
 import json
 import os
 import urllib.parse
-from typing import Any, Dict
+from typing import Any, Dict, Optional
 
 from backend.app.models.resume import (
     JobInput,
@@ -20,12 +21,65 @@ from backend.app.models.resume import (
     StreamRequest,
     TemplateConfig,
 )
+from backend.app.services.app_paths import get_bundled_root, run_security_audit
+from backend.app.services.update_checker import check_for_updates, get_current_version
 from backend.app.services.generator_chain import generator_chain
 from backend.app.services.linkedin_extractor import linkedin_extractor
 from backend.app.services.resume_parser import resume_parser
 from backend.app.services.resume_score_checker import resume_score_checker
 from backend.app.services.resume_store import resume_store
 from backend.app.services.template_engine import template_engine
+
+
+def _get_header(scope, name: bytes) -> str:
+    for k, v in scope.get("headers") or []:
+        if k.lower() == name:
+            return v.decode("latin-1")
+    return ""
+
+
+def _resolve_cors_origin(origin: str) -> Optional[bytes]:
+    """Restricts cross-origin access to local desktop/dev origins only."""
+    clean = (origin or "").strip()
+    if not clean:
+        return None
+    if clean in ("app://resume-architect", "file://"):
+        return clean.encode("ascii")
+    try:
+        parsed = urllib.parse.urlparse(clean)
+        if parsed.scheme in ("http", "https") and (parsed.hostname or "").lower() in ("localhost", "127.0.0.1", "[::1]", "::1"):
+            return clean.encode("ascii")
+    except Exception:
+        return None
+    return None
+
+
+def _wrap_secure_send(scope, raw_send):
+    """Wraps ASGI send to enforce local-only CORS and security response headers."""
+    allowed_origin = _resolve_cors_origin(_get_header(scope, b"origin"))
+
+    async def secure_send(message):
+        if message.get("type") == "http.response.start":
+            filtered = [
+                (k, v)
+                for (k, v) in (message.get("headers") or [])
+                if k.lower() not in (
+                    b"access-control-allow-origin",
+                    b"x-content-type-options",
+                    b"referrer-policy",
+                    b"x-frame-options",
+                )
+            ]
+            if allowed_origin is not None:
+                filtered.append((b"access-control-allow-origin", allowed_origin))
+                filtered.append((b"vary", b"Origin"))
+            filtered.append((b"x-content-type-options", b"nosniff"))
+            filtered.append((b"referrer-policy", b"no-referrer"))
+            filtered.append((b"x-frame-options", b"SAMEORIGIN"))
+            message = {**message, "headers": filtered}
+        await raw_send(message)
+
+    return secure_send
 
 
 async def read_body(receive) -> bytes:
@@ -47,9 +101,8 @@ def send_json(data: Any, status: int = 200) -> Tuple_Response:
     headers = [
         (b"content-type", b"application/json; charset=utf-8"),
         (b"content-length", str(len(body_bytes)).encode("ascii")),
-        (b"access-control-allow-origin", b"*"),
         (b"access-control-allow-methods", b"GET, POST, PUT, DELETE, OPTIONS"),
-        (b"access-control-allow-headers", b"*"),
+        (b"access-control-allow-headers", b"Content-Type, X-App-Token"),
     ]
     return status, headers, body_bytes
 
@@ -60,30 +113,43 @@ def send_html(html_str: str, status: int = 200) -> Tuple_Response:
     headers = [
         (b"content-type", b"text/html; charset=utf-8"),
         (b"content-length", str(len(body_bytes)).encode("ascii")),
-        (b"access-control-allow-origin", b"*"),
     ]
     return status, headers, body_bytes
 
 
-async def app(scope, receive, send):
+async def app(scope, receive, raw_send):
     """Main ASGI application handler."""
     if scope["type"] != "http":
         return
 
+    send = _wrap_secure_send(scope, raw_send)
     path = scope.get("path", "")
     method = scope.get("method", "GET").upper()
 
     # Handle CORS preflight
     if method == "OPTIONS":
         headers = [
-            (b"access-control-allow-origin", b"*"),
             (b"access-control-allow-methods", b"GET, POST, PUT, DELETE, OPTIONS"),
-            (b"access-control-allow-headers", b"*"),
+            (b"access-control-allow-headers", b"Content-Type, X-App-Token"),
+            (b"access-control-max-age", b"600"),
             (b"content-length", b"0"),
         ]
         await send({"type": "http.response.start", "status": 204, "headers": headers})
         await send({"type": "http.response.body", "body": b""})
         return
+
+    # Enforce per-launch Desktop Session Token when RESUME_ARCHITECT_APP_TOKEN is configured
+    expected_app_token = (os.getenv("RESUME_ARCHITECT_APP_TOKEN") or "").strip()
+    if expected_app_token and path.startswith("/api/") and path != "/api/health":
+        supplied_token = _get_header(scope, b"x-app-token").strip()
+        if not supplied_token or not hmac.compare_digest(supplied_token, expected_app_token):
+            status, headers, body = send_json(
+                {"success": False, "error": "Unauthorized: missing or invalid X-App-Token desktop session token."},
+                status=401,
+            )
+            await send({"type": "http.response.start", "status": status, "headers": headers})
+            await send({"type": "http.response.body", "body": body})
+            return
 
     # Route: GET /api/health
     if path == "/api/health" and method == "GET":
@@ -91,13 +157,90 @@ async def app(scope, receive, send):
         status, headers, body = send_json({
             "status": "healthy",
             "server": "AI Resume Generator ASGI Engine",
-            "version": "1.0.0",
+            "version": get_current_version(),
+            "desktop_token_required": bool(expected_app_token),
             "providers": {
                 "ollama": "available (local default http://localhost:11434)",
                 "openai": "available" if has_openai else "unconfigured (provide key)",
                 "heuristic": "active (high-precision zero-config engine)",
             },
         })
+        await send({"type": "http.response.start", "status": status, "headers": headers})
+        await send({"type": "http.response.body", "body": body})
+        return
+
+    # Route: GET /api/updates/check
+    if path == "/api/updates/check" and method == "GET":
+        query_str = scope.get("query_string", b"").decode("utf-8")
+        params = urllib.parse.parse_qs(query_str)
+        force = str(params.get("force", ["0"])[0]).lower() in ("1", "true", "yes")
+        update_info = await check_for_updates(force=force)
+        status, headers, body = send_json(update_info)
+        await send({"type": "http.response.start", "status": status, "headers": headers})
+        await send({"type": "http.response.body", "body": body})
+        return
+
+    # Route: GET /api/security/audit
+    if path == "/api/security/audit" and method == "GET":
+        audit = run_security_audit()
+        status, headers, body = send_json({"success": True, **audit})
+        await send({"type": "http.response.start", "status": status, "headers": headers})
+        await send({"type": "http.response.body", "body": body})
+        return
+
+    # Route: GET/PUT /api/agents/config (Per-agent settings + encrypted provider API keys)
+    if path == "/api/agents/config" and method == "GET":
+        from backend.app.services.agent_config import agent_config_store
+
+        status, headers, body = send_json({"success": True, "config": agent_config_store.get_config()})
+        await send({"type": "http.response.start", "status": status, "headers": headers})
+        await send({"type": "http.response.body", "body": body})
+        return
+
+    if path == "/api/agents/config" and method == "PUT":
+        from backend.app.services.agent_config import agent_config_store
+
+        raw = await read_body(receive)
+        data = json.loads(raw.decode("utf-8")) if raw else {}
+        try:
+            saved_cfg = agent_config_store.save_config(data)
+            status, headers, body = send_json({"success": True, "config": saved_cfg})
+        except ValueError as ve:
+            status, headers, body = send_json({"success": False, "error": str(ve)}, status=400)
+        await send({"type": "http.response.start", "status": status, "headers": headers})
+        await send({"type": "http.response.body", "body": body})
+        return
+
+    # Route: GET /api/models/local (Discover installed Ollama models + recommended catalog)
+    if path == "/api/models/local" and method == "GET":
+        from backend.app.services.agent_config import agent_config_store
+
+        query_str = scope.get("query_string", b"").decode("utf-8")
+        params = urllib.parse.parse_qs(query_str)
+        base_url = (params.get("base_url", [None])[0] or "").strip() or None
+        try:
+            res = await agent_config_store.list_local_models(base_url=base_url)
+            status, headers, body = send_json({"success": True, **res})
+        except ValueError as ve:
+            status, headers, body = send_json({"success": False, "error": str(ve)}, status=400)
+        await send({"type": "http.response.start", "status": status, "headers": headers})
+        await send({"type": "http.response.body", "body": body})
+        return
+
+    # Route: POST /api/models/pull (Pull local Ollama model locally)
+    if path == "/api/models/pull" and method == "POST":
+        from backend.app.services.agent_config import agent_config_store
+
+        raw = await read_body(receive)
+        data = json.loads(raw.decode("utf-8")) if raw else {}
+        model_name = str(data.get("model") or "").strip()
+        base_url = str(data.get("base_url") or "").strip() or None
+        try:
+            res = await agent_config_store.pull_local_model(model_name=model_name, base_url=base_url)
+            status_code = 200 if res.get("success") else 502
+            status, headers, body = send_json(res, status=status_code)
+        except ValueError as ve:
+            status, headers, body = send_json({"success": False, "error": str(ve)}, status=400)
         await send({"type": "http.response.start", "status": status, "headers": headers})
         await send({"type": "http.response.body", "body": body})
         return
@@ -151,6 +294,254 @@ async def app(scope, receive, send):
             config=cfg,
         )
         status, headers, body = send_json(result)
+        await send({"type": "http.response.start", "status": status, "headers": headers})
+        await send({"type": "http.response.body", "body": body})
+        return
+
+    # Route: POST /api/resume/skill-components (Auto-fills technical components & task description for a skill)
+    if path == "/api/resume/skill-components" and method == "POST":
+        raw = await read_body(receive)
+        data = json.loads(raw.decode("utf-8")) if raw else {}
+        skill = str(data.get("skill") or "").strip()
+        if not skill:
+            status, headers, body = send_json({"success": False, "error": "Skill name is required."}, status=400)
+            await send({"type": "http.response.start", "status": status, "headers": headers})
+            await send({"type": "http.response.body", "body": body})
+            return
+        llm_cfg_data = data.get("llm_config")
+        cfg = LLMConfig.model_validate(llm_cfg_data) if llm_cfg_data else None
+        result = await generator_chain.generate_skill_components(
+            skill=skill,
+            role=str(data.get("role") or "").strip(),
+            company=str(data.get("company") or "").strip(),
+            existing_highlights=data.get("existing_highlights") or [],
+            existing_technologies=data.get("existing_technologies") or [],
+            config=cfg,
+            confirm_spelling=bool(data.get("confirm_spelling", False)),
+            check_only=bool(data.get("check_only", False)),
+            use_browser_research=bool(data.get("use_browser_research", True)),
+            force_browser_research=bool(data.get("force_browser_research", False)),
+        )
+        status, headers, body = send_json(result)
+        await send({"type": "http.response.start", "status": status, "headers": headers})
+        await send({"type": "http.response.body", "body": body})
+        return
+
+    # Route: POST /api/research/browser (Playwright + Chrome web research tool for skills/jobs/companies)
+    if path == "/api/research/browser" and method == "POST":
+        raw = await read_body(receive)
+        data = json.loads(raw.decode("utf-8")) if raw else {}
+        query = str(data.get("query") or "").strip()
+        url = str(data.get("url") or "").strip() or None
+        mode = str(data.get("mode") or "skill").strip().lower()
+        if not query and not url:
+            status, headers, body = send_json({"success": False, "error": "Research query or URL is required."}, status=400)
+            await send({"type": "http.response.start", "status": status, "headers": headers})
+            await send({"type": "http.response.body", "body": body})
+            return
+
+        from backend.app.services.browser_research import browser_research_tool
+
+        if mode == "skill":
+            res = await browser_research_tool.research_skill(
+                skill=query,
+                role=str(data.get("role") or "").strip(),
+                company=str(data.get("company") or "").strip(),
+            )
+        else:
+            res = await browser_research_tool.research_job_or_company(
+                query=query,
+                company=str(data.get("company") or "").strip(),
+                role=str(data.get("role") or "").strip(),
+                url=url,
+            )
+        status, headers, body = send_json(res)
+        await send({"type": "http.response.start", "status": status, "headers": headers})
+        await send({"type": "http.response.body", "body": body})
+        return
+
+    # Route: GET/POST/DELETE /api/jobs/sources (Pluggable Job Source Registry)
+    if path == "/api/jobs/sources" and method == "GET":
+        from backend.app.services.job_sources import job_source_registry
+
+        sources = job_source_registry.list_sources()
+        status, headers, body = send_json({"success": True, "sources": sources})
+        await send({"type": "http.response.start", "status": status, "headers": headers})
+        await send({"type": "http.response.body", "body": body})
+        return
+
+    if path == "/api/jobs/sources" and method == "POST":
+        from backend.app.services.job_sources import job_source_registry
+
+        raw = await read_body(receive)
+        data = json.loads(raw.decode("utf-8")) if raw else {}
+        try:
+            created = job_source_registry.register_custom_source(
+                display_name=str(data.get("display_name") or "").strip(),
+                base_url=str(data.get("base_url") or "").strip(),
+                search_url_template=str(data.get("search_url_template") or "").strip(),
+                requires_auth=bool(data.get("requires_auth", False)),
+                supports_easy_apply=bool(data.get("supports_easy_apply", False)),
+                description=str(data.get("description") or "").strip(),
+                source_id=str(data.get("source_id") or "").strip() or None,
+            )
+            status, headers, body = send_json({"success": True, "source": created})
+        except ValueError as ve:
+            status, headers, body = send_json({"success": False, "error": str(ve)}, status=400)
+        await send({"type": "http.response.start", "status": status, "headers": headers})
+        await send({"type": "http.response.body", "body": body})
+        return
+
+    if path == "/api/jobs/sources" and method == "DELETE":
+        from backend.app.services.job_sources import job_source_registry
+
+        query_str = scope.get("query_string", b"").decode("utf-8")
+        params = urllib.parse.parse_qs(query_str)
+        source_id = params.get("id", [None])[0]
+        if not source_id:
+            raw = await read_body(receive)
+            if raw:
+                try:
+                    source_id = json.loads(raw.decode("utf-8")).get("source_id")
+                except Exception:
+                    pass
+        removed = job_source_registry.remove_custom_source(str(source_id or ""))
+        status, headers, body = send_json({"success": removed, "removed_id": source_id})
+        await send({"type": "http.response.start", "status": status, "headers": headers})
+        await send({"type": "http.response.body", "body": body})
+        return
+
+    # Route: GET/POST/DELETE /api/jobs/credentials (Encrypted Credential Vault — never returns secrets)
+    if path == "/api/jobs/credentials" and method == "GET":
+        from backend.app.services.credential_vault import credential_vault
+
+        status, headers, body = send_json({"success": True, "credentials": credential_vault.list_statuses()})
+        await send({"type": "http.response.start", "status": status, "headers": headers})
+        await send({"type": "http.response.body", "body": body})
+        return
+
+    if path == "/api/jobs/credentials" and method == "POST":
+        from backend.app.services.credential_vault import credential_vault
+
+        raw = await read_body(receive)
+        data = json.loads(raw.decode("utf-8")) if raw else {}
+        try:
+            saved_status = credential_vault.save_credentials(
+                source_id=str(data.get("source_id") or "").strip(),
+                username=str(data.get("username") or "").strip(),
+                password=str(data.get("password") or ""),
+                consent_to_save=bool(data.get("consent_to_save", False)),
+            )
+            status, headers, body = send_json({"success": True, "status": saved_status})
+        except ValueError as ve:
+            status, headers, body = send_json({"success": False, "error": str(ve)}, status=400)
+        await send({"type": "http.response.start", "status": status, "headers": headers})
+        await send({"type": "http.response.body", "body": body})
+        return
+
+    if path == "/api/jobs/credentials" and method == "DELETE":
+        from backend.app.services.credential_vault import credential_vault
+
+        query_str = scope.get("query_string", b"").decode("utf-8")
+        params = urllib.parse.parse_qs(query_str)
+        source_id = params.get("source_id", [None])[0]
+        removed = credential_vault.delete_credentials(str(source_id or ""))
+        status, headers, body = send_json({"success": removed, "source_id": source_id})
+        await send({"type": "http.response.start", "status": status, "headers": headers})
+        await send({"type": "http.response.body", "body": body})
+        return
+
+    # Route: POST /api/jobs/search (Pluggable Multi-Source Discovery + AI UI Navigator + Filter)
+    if path == "/api/jobs/search" and method == "POST":
+        from backend.app.services.job_automation_agent import job_automation_agent
+
+        raw = await read_body(receive)
+        data = json.loads(raw.decode("utf-8")) if raw else {}
+        llm_cfg_data = data.get("llm_config")
+        cfg = LLMConfig.model_validate(llm_cfg_data) if llm_cfg_data else None
+        base_res_data = data.get("base_resume")
+        base_res = ResumeData.model_validate(base_res_data) if base_res_data else None
+
+        res = await job_automation_agent.search_and_filter_jobs(
+            requirements=data.get("requirements") or {},
+            source_ids=data.get("source_ids"),
+            credentials_input=data.get("credentials"),
+            base_resume=base_res,
+            config=cfg,
+        )
+        status, headers, body = send_json(res)
+        await send({"type": "http.response.start", "status": status, "headers": headers})
+        await send({"type": "http.response.body", "body": body})
+        return
+
+    # Route: POST /api/jobs/extract (Extracts complete JD from selected URL for Tailored Resume creation)
+    if path == "/api/jobs/extract" and method == "POST":
+        from backend.app.services.job_automation_agent import job_automation_agent
+
+        raw = await read_body(receive)
+        data = json.loads(raw.decode("utf-8")) if raw else {}
+        url = str(data.get("url") or "").strip()
+        if not url and not str(data.get("existing_description") or "").strip():
+            status, headers, body = send_json({"success": False, "error": "Job URL or description is required."}, status=400)
+            await send({"type": "http.response.start", "status": status, "headers": headers})
+            await send({"type": "http.response.body", "body": body})
+            return
+
+        llm_cfg_data = data.get("llm_config")
+        cfg = LLMConfig.model_validate(llm_cfg_data) if llm_cfg_data else None
+        res = await job_automation_agent.extract_full_job_content(
+            url=url,
+            source_id=str(data.get("source_id") or "").strip(),
+            title_hint=str(data.get("title") or "").strip(),
+            company_hint=str(data.get("company") or "").strip(),
+            location_hint=str(data.get("location") or "").strip(),
+            existing_description=str(data.get("existing_description") or "").strip(),
+            credentials_input=data.get("credentials"),
+            config=cfg,
+        )
+        status_code = 200 if (res.get("success") or res.get("needs_credentials") or res.get("challenge_detected")) else 400
+        status, headers, body = send_json(res, status=status_code)
+        await send({"type": "http.response.start", "status": status, "headers": headers})
+        await send({"type": "http.response.body", "body": body})
+        return
+
+    # Route: GET /api/observability/tokens (Returns execution token consumption summary & logs)
+    if path == "/api/observability/tokens" and method == "GET":
+        from backend.app.services.token_observability import token_observability
+
+        status, headers, body = send_json(token_observability.get_summary())
+        await send({"type": "http.response.start", "status": status, "headers": headers})
+        await send({"type": "http.response.body", "body": body})
+        return
+
+    # Route: DELETE /api/observability/tokens (Clears stored token observability history)
+    if path == "/api/observability/tokens" and method == "DELETE":
+        from backend.app.services.token_observability import token_observability
+
+        status, headers, body = send_json(token_observability.clear())
+        await send({"type": "http.response.start", "status": status, "headers": headers})
+        await send({"type": "http.response.body", "body": body})
+        return
+
+    # Route: POST /api/resume/format-company (AI-reformats a company section with before/after diff)
+    if path == "/api/resume/format-company" and method == "POST":
+        raw = await read_body(receive)
+        data = json.loads(raw.decode("utf-8")) if raw else {}
+        llm_cfg_data = data.get("llm_config")
+        cfg = LLMConfig.model_validate(llm_cfg_data) if llm_cfg_data else None
+        result = await generator_chain.format_company_section(
+            role=str(data.get("role") or "").strip(),
+            company=str(data.get("company") or "").strip(),
+            period=str(data.get("period") or "").strip(),
+            location=str(data.get("location") or "").strip(),
+            scope=str(data.get("scope") or "").strip(),
+            highlights=data.get("highlights") or [],
+            technologies=data.get("technologies") or [],
+            skill_descriptions=data.get("skill_descriptions") or {},
+            config=cfg,
+        )
+        status_code = 200 if result.get("success") else 400
+        status, headers, body = send_json(result, status=status_code)
         await send({"type": "http.response.start", "status": status, "headers": headers})
         await send({"type": "http.response.body", "body": body})
         return
@@ -212,7 +603,15 @@ async def app(scope, receive, send):
             return
 
         try:
+            from backend.app.services.content_screening import content_screening_agent
+
             parsed_resume, metadata = await resume_parser.parse_resume(file_bytes, filename, config=llm_config)
+            parsed_resume, upload_safety, _ = await content_screening_agent.screen_resume_model(
+                parsed_resume,
+                operation="resume_upload",
+                target=filename,
+            )
+            metadata["content_safety"] = upload_safety
             if auto_save:
                 resume_store.save_base_resume(parsed_resume)
                 metadata["saved_as_base"] = True
@@ -221,6 +620,7 @@ async def app(scope, receive, send):
                 "success": True,
                 "resume": parsed_resume.model_dump(),
                 "metadata": metadata,
+                "content_safety": upload_safety,
             })
         except Exception as err:
             status, headers, body = send_json({
@@ -263,13 +663,24 @@ async def app(scope, receive, send):
         raw = await read_body(receive)
         data = json.loads(raw.decode("utf-8"))
         req = RenderRequest.model_validate(data)
+        resume_to_render = req.resume
+        if any(getattr(e, "technologies", None) for e in (resume_to_render.experience or [])):
+            from backend.app.services.stack_validator import stack_validator_agent
+
+            llm = generator_chain._get_llm(LLMConfig(provider="auto"))
+            resume_to_render, _ = await stack_validator_agent.validate_resume_stacks(
+                resume_to_render, llm=llm, use_cache=True
+            )
         html = template_engine.render(
-            req.resume,
+            resume_to_render,
             template_id=req.template_id,
             highlight_diff=req.highlight_diff,
             base_resume=req.base_resume,
             config=req.template_config,
         )
+        from backend.app.services.content_screening import content_screening_agent
+
+        html, _, _ = content_screening_agent._scan_and_redact_text(html)
         status, headers, body = send_html(html)
         await send({"type": "http.response.start", "status": status, "headers": headers})
         await send({"type": "http.response.body", "body": body})
@@ -281,6 +692,14 @@ async def app(scope, receive, send):
         data = json.loads(raw.decode("utf-8"))
         url = data.get("url", "")
         result = linkedin_extractor.extract_from_url(url)
+        from backend.app.services.content_screening import content_screening_agent
+
+        result, safety_report = content_screening_agent.screen_payload_sync(
+            result,
+            operation="linkedin_extract",
+            target=url or "LinkedIn URL",
+        )
+        result["content_safety"] = safety_report
         status, headers, body = send_json(result)
         await send({"type": "http.response.start", "status": status, "headers": headers})
         await send({"type": "http.response.body", "body": body})
@@ -295,7 +714,7 @@ async def app(scope, receive, send):
         base_res_data = data.get("base_resume")
         base_res = ResumeData.model_validate(base_res_data) if base_res_data else resume_store.get_base_resume()
 
-        preflight_report = generator_chain.preflight_check(job_input=job_input, base_resume=base_res)
+        preflight_report = await generator_chain.preflight_check_async(job_input=job_input, base_resume=base_res)
         status, headers, body = send_json(preflight_report.model_dump())
         await send({"type": "http.response.start", "status": status, "headers": headers})
         await send({"type": "http.response.body", "body": body})
@@ -343,7 +762,6 @@ async def app(scope, receive, send):
     # Route: DELETE /api/history (Deletes one item or clears history)
     if path.startswith("/api/history") and method == "DELETE":
         query_str = scope.get("query_string", b"").decode("utf-8")
-        import urllib.parse
         params = urllib.parse.parse_qs(query_str)
         entry_id = params.get("id", [None])[0]
         if not entry_id:
@@ -379,7 +797,6 @@ async def app(scope, receive, send):
             (b"content-type", b"text/event-stream; charset=utf-8"),
             (b"cache-control", b"no-cache"),
             (b"connection", b"keep-alive"),
-            (b"access-control-allow-origin", b"*"),
             (b"x-accel-buffering", b"no"),
         ]
         await send({"type": "http.response.start", "status": 200, "headers": sse_headers})
@@ -511,11 +928,13 @@ async def app(scope, receive, send):
         await send({"type": "http.response.body", "body": body})
         return
 
-    # Static file serving for Angular frontend
-    dist_dir = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "..", "frontend", "dist", "frontend", "browser"))
+    # Static file serving for Angular frontend (with path-traversal protection)
+    dist_dir = os.path.realpath(str(get_bundled_root() / "frontend" / "dist" / "frontend" / "browser"))
     if not path.startswith("/api") and os.path.isdir(dist_dir):
         clean_path = path.lstrip("/") or "index.html"
-        file_path = os.path.join(dist_dir, clean_path)
+        file_path = os.path.realpath(os.path.join(dist_dir, clean_path))
+        if not (file_path == dist_dir or file_path.startswith(dist_dir + os.sep)):
+            file_path = os.path.join(dist_dir, "index.html")
         if not os.path.exists(file_path) or os.path.isdir(file_path):
             file_path = os.path.join(dist_dir, "index.html")
 
@@ -540,7 +959,6 @@ async def app(scope, receive, send):
             headers = [
                 (b"content-type", content_type.encode("ascii")),
                 (b"content-length", str(len(content)).encode("ascii")),
-                (b"access-control-allow-origin", b"*"),
             ]
             await send({"type": "http.response.start", "status": 200, "headers": headers})
             await send({"type": "http.response.body", "body": content})

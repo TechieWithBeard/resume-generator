@@ -24,7 +24,7 @@ public struct ResumePreviewView: View {
         resume: ResumeData,
         scoreReport: ResumeScoreReport? = nil,
         hiringNote: String? = nil,
-        strictOnePage: Bool = true
+        strictOnePage: Bool = false
     ) {
         self.resume = resume
         self.scoreReport = scoreReport

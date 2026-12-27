@@ -62,6 +62,12 @@ class TestTemplateConfig(unittest.TestCase):
         self.assertEqual(cfg.header_layout, "left")
         self.assertTrue(cfg.show_tagline)
         self.assertTrue(cfg.show_projects)
+        self.assertFalse(cfg.strict_one_page)
+        self.assertEqual(cfg.font_size, "13px")
+        self.assertEqual(cfg.line_height, "1.46")
+        normal_html = template_engine.render(self.sample_resume, template_id="modern", config=cfg)
+        self.assertNotIn("font-size: 8pt !important", normal_html)
+        self.assertIn("margin: 12mm 14mm", normal_html)
 
     def test_template_config_persistence(self):
         """Verifies saving, retrieving, and resetting template config."""

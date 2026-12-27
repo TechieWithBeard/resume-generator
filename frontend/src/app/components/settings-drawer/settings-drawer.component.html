@@ -1,115 +1,462 @@
 @if (isOpen()) {
-  <div class="fixed inset-0 z-50 flex justify-end bg-slate-900/50 backdrop-blur-sm animate-fade-in" (click)="close()">
-    <div
-      class="w-full max-w-md bg-white h-full shadow-2xl flex flex-col border-l border-slate-200 animate-slide-in"
-      (click)="$event.stopPropagation()"
-    >
-      <!-- Drawer Header -->
-      <div class="flex items-center justify-between px-6 py-4 bg-slate-50 border-b border-slate-200">
-        <div class="flex items-center gap-2.5">
-          <span class="text-xl">⚙️</span>
-          <h3 class="text-sm font-bold text-slate-900 m-0">AI Engine & Model Settings</h3>
+  <div class="fixed inset-0 z-50 flex justify-end bg-slate-900/50 backdrop-blur-sm animate-fade-in">
+    <div class="w-full max-w-2xl bg-white shadow-2xl h-full flex flex-col border-l border-slate-200">
+      <!-- Header -->
+      <div class="px-6 py-4 border-b border-slate-200 flex items-center justify-between bg-slate-50">
+        <div>
+          <h3 class="font-bold text-slate-800 text-base">Local Models, Agents &amp; Security Controls</h3>
+          <p class="text-[11px] text-slate-500">
+            Configure local Ollama models, per-agent routing, encrypted API vault, and desktop security posture
+          </p>
         </div>
         <button
-          type="button"
-          class="text-slate-400 hover:text-slate-600 hover:bg-slate-200/60 p-1.5 rounded-lg transition-colors"
           (click)="close()"
-        >
-          ✕
+          class="p-1.5 text-slate-400 hover:text-slate-700 hover:bg-slate-200/70 rounded-lg transition"
+          title="Close">
+          <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"/>
+          </svg>
         </button>
       </div>
 
-      <!-- Drawer Body -->
-      <div class="p-6 overflow-y-auto flex-1 space-y-5 text-slate-700">
-        <!-- Provider Selection -->
-        <div class="space-y-1.5">
-          <label class="block text-xs font-bold text-slate-800">Execution Provider</label>
-          <select
-            class="w-full px-3 py-2 text-xs border border-slate-300 rounded-lg focus:ring-2 focus:ring-sky-500/20 focus:border-sky-500 outline-none bg-white font-medium"
-            [(ngModel)]="config.provider"
-          >
-            <option value="auto">⚡ Auto (Ollama -> OpenAI -> Heuristic)</option>
-            <option value="ollama">🦙 Local Ollama (Privacy First, Offline)</option>
-            <option value="openai">✨ OpenAI (GPT-4o / GPT-4o-mini)</option>
-            <option value="huggingface">🤗 Hugging Face Inference</option>
-            <option value="heuristic">🎯 High-Precision Deterministic Engine (Zero Keys)</option>
-          </select>
-          <p class="text-[11px] text-slate-400">
-            Switch between local offline privacy and high-speed cloud intelligence on demand.
-          </p>
-        </div>
-
-        <!-- Ollama Options -->
-        @if (config.provider === 'ollama' || config.provider === 'auto') {
-          <div class="p-4 bg-slate-50 rounded-xl border border-slate-200 space-y-3">
-            <span class="text-xs font-bold text-slate-800 block">Local Ollama Configuration</span>
-            <div>
-              <label class="block text-[11px] font-semibold text-slate-600 mb-1">Ollama Host URL</label>
-              <input
-                type="text"
-                class="w-full px-3 py-1.5 text-xs border border-slate-300 rounded-lg outline-none focus:border-sky-500 font-mono"
-                placeholder="http://localhost:11434"
-                [(ngModel)]="config.base_url"
-              />
-            </div>
-            <div>
-              <label class="block text-[11px] font-semibold text-slate-600 mb-1">Ollama Model</label>
-              <input
-                type="text"
-                class="w-full px-3 py-1.5 text-xs border border-slate-300 rounded-lg outline-none focus:border-sky-500 font-mono"
-                placeholder="llama3 / mistral / qwen2.5"
-                [(ngModel)]="config.model_name"
-              />
-            </div>
-          </div>
-        }
-
-        <!-- OpenAI Options -->
-        @if (config.provider === 'openai' || config.provider === 'auto') {
-          <div class="p-4 bg-slate-50 rounded-xl border border-slate-200 space-y-3">
-            <span class="text-xs font-bold text-slate-800 block">OpenAI Cloud Configuration</span>
-            <div>
-              <label class="block text-[11px] font-semibold text-slate-600 mb-1">OpenAI API Key</label>
-              <input
-                type="password"
-                class="w-full px-3 py-1.5 text-xs border border-slate-300 rounded-lg outline-none focus:border-sky-500 font-mono"
-                placeholder="sk-..."
-                [(ngModel)]="config.api_key"
-              />
-              <p class="text-[11px] text-slate-400 mt-1">Leave empty to use the server OPENAI_API_KEY environment variable.</p>
-            </div>
-          </div>
-        }
-
-        <!-- Temperature Slider -->
-        <div class="space-y-1.5">
-          <div class="flex justify-between items-center">
-            <label class="text-xs font-bold text-slate-800">Generation Temperature</label>
-            <span class="font-mono text-xs text-sky-700 font-bold">{{ config.temperature }}</span>
-          </div>
-          <input
-            type="range"
-            min="0"
-            max="0.8"
-            step="0.05"
-            class="w-full h-1.5 bg-slate-200 rounded-lg appearance-none cursor-pointer accent-sky-600"
-            [(ngModel)]="config.temperature"
-          />
-          <p class="text-[11px] text-slate-400">
-            Lower temperature guarantees maximum fidelity and strict adherence to base resume facts.
-          </p>
-        </div>
-      </div>
-
-      <!-- Drawer Footer -->
-      <div class="p-4 bg-slate-50 border-t border-slate-200">
+      <!-- Navigation Tabs -->
+      <div class="px-6 pt-3 pb-2 border-b border-slate-200 bg-white flex gap-2">
         <button
-          type="button"
-          class="w-full py-2.5 rounded-lg bg-sky-600 hover:bg-sky-700 text-white text-xs font-bold transition-colors shadow-sm"
-          (click)="save()"
-        >
-          Save Configuration
+          (click)="selectTab('models')"
+          [ngClass]="activeTab() === 'models' ? 'bg-slate-900 text-white shadow-sm' : 'bg-slate-100 text-slate-600 hover:bg-slate-200'"
+          class="px-3.5 py-1.5 rounded-lg text-xs font-semibold transition">
+          Local Models &amp; Provider
         </button>
+        <button
+          (click)="selectTab('agents')"
+          [ngClass]="activeTab() === 'agents' ? 'bg-slate-900 text-white shadow-sm' : 'bg-slate-100 text-slate-600 hover:bg-slate-200'"
+          class="px-3.5 py-1.5 rounded-lg text-xs font-semibold transition">
+          Agent Orchestration (5)
+        </button>
+        <button
+          (click)="selectTab('security')"
+          [ngClass]="activeTab() === 'security' ? 'bg-slate-900 text-white shadow-sm' : 'bg-slate-100 text-slate-600 hover:bg-slate-200'"
+          class="px-3.5 py-1.5 rounded-lg text-xs font-semibold transition flex items-center gap-1.5">
+          <span>Security Protocols</span>
+          @if (securityAudit()) {
+            <span
+              [ngClass]="securityAudit()!.overall === 'secure' ? 'bg-emerald-500 text-white' : 'bg-amber-500 text-white'"
+              class="px-1.5 py-0.2 rounded text-[10px] font-bold">
+              {{ securityAudit()!.passed_count }}/{{ securityAudit()!.total_checks }}
+            </span>
+          }
+        </button>
+      </div>
+
+      <!-- Body -->
+      <div class="flex-1 overflow-y-auto p-6 space-y-5">
+        @if (statusBanner()) {
+          <div
+            [ngClass]="statusBanner()!.type === 'success' ? 'bg-emerald-50 border-emerald-200 text-emerald-800' : 'bg-rose-50 border-rose-200 text-rose-800'"
+            class="px-4 py-2.5 rounded-lg border text-xs font-medium">
+            {{ statusBanner()!.text }}
+          </div>
+        }
+
+        <!-- TAB 1: LOCAL MODELS & PROVIDER -->
+        @if (activeTab() === 'models') {
+          <div class="space-y-5">
+            <div class="grid grid-cols-2 gap-3">
+              <div>
+                <label class="block text-xs font-semibold text-slate-700 mb-1">Execution Provider</label>
+                <select
+                  [(ngModel)]="config.provider"
+                  class="w-full px-3 py-2 bg-white border border-slate-300 rounded-lg text-xs text-slate-800 focus:ring-2 focus:ring-sky-500">
+                  <option value="auto">Auto (Local Ollama or Encrypted Key)</option>
+                  <option value="ollama">Local Ollama Engine (100% Private)</option>
+                  <option value="openai">OpenAI Cloud API</option>
+                  <option value="heuristic">Offline Zero-Config Heuristic Engine</option>
+                </select>
+              </div>
+              <div>
+                <label class="block text-xs font-semibold text-slate-700 mb-1">
+                  Temperature ({{ config.temperature }})
+                </label>
+                <input
+                  type="range"
+                  min="0"
+                  max="0.8"
+                  step="0.05"
+                  [(ngModel)]="config.temperature"
+                  class="w-full accent-sky-600 mt-2">
+              </div>
+            </div>
+
+            <!-- Local Ollama Discovery & Model Puller -->
+            <div class="p-4 rounded-xl bg-slate-50 border border-slate-200 space-y-3">
+              <div class="flex items-center justify-between gap-2">
+                <div>
+                  <h4 class="text-xs font-bold text-slate-800">Local Ollama Runtime &amp; Installed Models</h4>
+                  <p class="text-[11px] text-slate-500">Models run 100% locally on your machine with zero cloud telemetry.</p>
+                </div>
+                <span
+                  [ngClass]="localModelsInfo()?.ollama_running ? 'bg-emerald-100 text-emerald-700 border-emerald-200' : 'bg-amber-100 text-amber-800 border-amber-200'"
+                  class="px-2.5 py-0.5 rounded-full text-[11px] font-semibold border">
+                  {{ localModelsInfo()?.ollama_running ? 'Ollama Online' : 'Ollama Offline' }}
+                </span>
+              </div>
+
+              <div class="grid grid-cols-2 gap-3">
+                <div>
+                  <label class="block text-[11px] font-semibold text-slate-600 mb-1">Local Ollama URL</label>
+                  <input
+                    type="text"
+                    [(ngModel)]="config.base_url"
+                    placeholder="http://localhost:11434"
+                    class="w-full px-3 py-1.5 bg-white border border-slate-300 rounded-lg text-xs text-slate-800 font-mono">
+                </div>
+                <div>
+                  <label class="block text-[11px] font-semibold text-slate-600 mb-1">Active Default Model</label>
+                  <input
+                    type="text"
+                    [(ngModel)]="config.model_name"
+                    placeholder="llama3.1:8b"
+                    class="w-full px-3 py-1.5 bg-white border border-slate-300 rounded-lg text-xs text-slate-800 font-mono">
+                </div>
+              </div>
+
+              <!-- Installed local models clickable list -->
+              @if (localModelsInfo()?.installed_models?.length) {
+                <div>
+                  <div class="text-[11px] font-semibold text-slate-600 mb-1.5">
+                    Installed Local Models ({{ localModelsInfo()!.installed_models.length }}) — click to activate
+                  </div>
+                  <div class="flex flex-wrap gap-1.5">
+                    @for (m of localModelsInfo()!.installed_models; track m.name) {
+                      <button
+                        type="button"
+                        (click)="selectInstalledModel(m.name)"
+                        [ngClass]="config.model_name === m.name ? 'bg-sky-600 text-white border-sky-600' : 'bg-white text-slate-700 border-slate-300 hover:border-sky-400'"
+                        class="px-2.5 py-1 rounded-md border text-[11px] font-medium transition flex items-center gap-1.5">
+                        <span class="font-mono">{{ m.name }}</span>
+                        @if (m.size_gb) {
+                          <span class="opacity-75 text-[10px]">{{ m.size_gb }}GB</span>
+                        }
+                      </button>
+                    }
+                  </div>
+                </div>
+              } @else {
+                <div class="p-2.5 rounded-lg bg-white border border-slate-200 text-[11px] text-slate-600">
+                  {{ localModelsInfo()?.error || 'No local Ollama models detected yet. Start Ollama or pull a model below.' }}
+                </div>
+              }
+
+              <!-- Pull new local model -->
+              <div class="pt-2 border-t border-slate-200/80 space-y-2">
+                <label class="block text-[11px] font-semibold text-slate-700">Download / Pull a Local Model via Ollama</label>
+                <div class="flex gap-2">
+                  <input
+                    type="text"
+                    [(ngModel)]="pullModelName"
+                    placeholder="e.g. qwen2.5:7b, llama3.1:8b, mistral:7b"
+                    class="flex-1 px-3 py-1.5 bg-white border border-slate-300 rounded-lg text-xs text-slate-800 font-mono">
+                  <button
+                    type="button"
+                    (click)="pullModel()"
+                    [disabled]="isPullingModel() || !pullModelName.trim()"
+                    class="px-3 py-1.5 bg-slate-800 hover:bg-slate-900 disabled:opacity-50 text-white text-xs font-semibold rounded-lg transition">
+                    {{ isPullingModel() ? 'Pulling...' : 'Pull Model' }}
+                  </button>
+                </div>
+                @if (localModelsInfo()?.recommended_models?.length) {
+                  <div class="flex flex-wrap gap-1.5">
+                    @for (rec of localModelsInfo()!.recommended_models; track rec.name) {
+                      <button
+                        type="button"
+                        (click)="pullModelName = rec.name"
+                        class="px-2 py-0.5 bg-white hover:bg-sky-50 border border-slate-200 rounded text-[10px] text-slate-600">
+                        + {{ rec.name }} ({{ rec.size_hint }})
+                      </button>
+                    }
+                  </div>
+                }
+              </div>
+            </div>
+
+            <!-- Optional Cloud API Keys in Encrypted Vault -->
+            <div class="p-4 rounded-xl bg-slate-50 border border-slate-200 space-y-3">
+              <div>
+                <h4 class="text-xs font-bold text-slate-800">Encrypted Credential Vault — Optional Cloud API Keys</h4>
+                <p class="text-[11px] text-slate-500">
+                  Keys are encrypted with PBKDF2-HMAC-SHA256 + Encrypt-then-MAC (0600 permissions), never stored in browser localStorage.
+                </p>
+              </div>
+              <div class="space-y-2">
+                <div class="flex items-center justify-between">
+                  <label class="text-[11px] font-semibold text-slate-700">OpenAI API Key</label>
+                  @if (hasVaultedOpenAI) {
+                    <div class="flex items-center gap-2">
+                      <span class="text-[10px] text-emerald-700 font-semibold">Saved in Encrypted Vault</span>
+                      <button
+                        type="button"
+                        (click)="clearVaultKey('openai')"
+                        class="text-[10px] text-rose-600 hover:underline font-medium">
+                        Remove
+                      </button>
+                    </div>
+                  }
+                </div>
+                <input
+                  type="password"
+                  [(ngModel)]="openaiApiKeyInput"
+                  placeholder="sk-... (leave blank to keep existing)"
+                  class="w-full px-3 py-1.5 bg-white border border-slate-300 rounded-lg text-xs text-slate-800">
+              </div>
+
+              <div class="space-y-2">
+                <div class="flex items-center justify-between">
+                  <label class="text-[11px] font-semibold text-slate-700">Hugging Face Token (optional)</label>
+                  @if (hasVaultedHF) {
+                    <div class="flex items-center gap-2">
+                      <span class="text-[10px] text-emerald-700 font-semibold">Saved in Encrypted Vault</span>
+                      <button
+                        type="button"
+                        (click)="clearVaultKey('hf')"
+                        class="text-[10px] text-rose-600 hover:underline font-medium">
+                        Remove
+                      </button>
+                    </div>
+                  }
+                </div>
+                <input
+                  type="password"
+                  [(ngModel)]="hfApiKeyInput"
+                  placeholder="hf_... (leave blank to keep existing)"
+                  class="w-full px-3 py-1.5 bg-white border border-slate-300 rounded-lg text-xs text-slate-800">
+              </div>
+            </div>
+          </div>
+        }
+
+        <!-- TAB 2: AGENT ORCHESTRATION -->
+        @if (activeTab() === 'agents') {
+          <div class="space-y-3">
+            <p class="text-[11px] text-slate-500">
+              Assign specific local models or disable individual agents in your desktop pipeline. Leave model blank to inherit your active default model (<span class="font-mono font-semibold">{{ config.model_name }}</span>).
+            </p>
+            @for (item of agentOrder; track item.id) {
+              <div class="p-3.5 rounded-xl bg-slate-50 border border-slate-200 space-y-2.5">
+                <div class="flex items-start justify-between gap-3">
+                  <div>
+                    <div class="text-xs font-bold text-slate-800">{{ item.label }}</div>
+                    <div class="text-[11px] text-slate-500">{{ agentsDraft[item.id].description }}</div>
+                  </div>
+                  <label class="inline-flex items-center gap-1.5 cursor-pointer shrink-0">
+                    <input
+                      type="checkbox"
+                      [(ngModel)]="agentsDraft[item.id].enabled"
+                      class="w-4 h-4 accent-sky-600 rounded">
+                    <span class="text-[11px] font-semibold text-slate-700">
+                      {{ agentsDraft[item.id].enabled ? 'Active' : 'Disabled' }}
+                    </span>
+                  </label>
+                </div>
+
+                @if (item.id !== 'web_research') {
+                  <div class="grid grid-cols-2 gap-2.5 pt-1">
+                    <div>
+                      <label class="block text-[10px] font-semibold text-slate-600 mb-1">Model Override (optional)</label>
+                      <input
+                        type="text"
+                        [(ngModel)]="agentsDraft[item.id].model"
+                        attr.list="local-model-options-{{ item.id }}"
+                        placeholder="Inherit ({{ config.model_name }})"
+                        class="w-full px-2.5 py-1 bg-white border border-slate-300 rounded-md text-[11px] font-mono text-slate-800">
+                      <datalist id="local-model-options-{{ item.id }}">
+                        @for (m of localModelsInfo()?.installed_models || []; track m.name) {
+                          <option [value]="m.name"></option>
+                        }
+                      </datalist>
+                    </div>
+                    @if (item.id === 'content_screening') {
+                      <div>
+                        <label class="block text-[10px] font-semibold text-slate-600 mb-1">Screening Mode</label>
+                        <select
+                          [(ngModel)]="agentsDraft['content_screening'].mode"
+                          class="w-full px-2.5 py-1 bg-white border border-slate-300 rounded-md text-[11px] text-slate-800">
+                          <option value="hybrid">Hybrid (Lexical + LLM Verification)</option>
+                          <option value="lexical_only">Fast Deterministic Lexical Only</option>
+                        </select>
+                      </div>
+                    }
+                    @if (item.id === 'stack_validator') {
+                      <div class="flex items-end pb-1">
+                        <label class="inline-flex items-center gap-1.5 text-[11px] text-slate-700 cursor-pointer">
+                          <input type="checkbox" [(ngModel)]="agentsDraft['stack_validator'].use_cache" class="accent-sky-600">
+                          <span>Cache validated tech stack classifications</span>
+                        </label>
+                      </div>
+                    }
+                    @if (item.id === 'job_navigator') {
+                      <div class="flex items-end pb-1">
+                        <label class="inline-flex items-center gap-1.5 text-[11px] text-slate-700 cursor-pointer">
+                          <input type="checkbox" [(ngModel)]="agentsDraft['job_navigator'].stop_on_challenge" class="accent-sky-600">
+                          <span>Auto-halt on CAPTCHA / MFA challenges</span>
+                        </label>
+                      </div>
+                    }
+                  </div>
+                } @else {
+                  <div class="flex items-center gap-4 pt-1">
+                    <label class="inline-flex items-center gap-1.5 text-[11px] text-slate-700 cursor-pointer">
+                      <input type="checkbox" [(ngModel)]="agentsDraft['web_research'].use_playwright_chrome" class="accent-sky-600">
+                      <span>Use Playwright / Headless Chrome when available</span>
+                    </label>
+                  </div>
+                }
+              </div>
+            }
+          </div>
+        }
+
+        <!-- TAB 3: SECURITY PROTOCOLS & AUDIT -->
+        @if (activeTab() === 'security') {
+          <div class="space-y-4">
+            <!-- Installed Version & Software Update Checker -->
+            <div class="p-3.5 rounded-xl bg-white border border-slate-200 space-y-2.5">
+              <div class="flex items-center justify-between gap-2">
+                <div>
+                  <div class="text-xs font-bold text-slate-800 flex items-center gap-2">
+                    <span>Application Version &amp; Updates</span>
+                    <span class="px-1.5 py-0.5 rounded bg-slate-100 text-slate-700 font-mono text-[10px]">
+                      v{{ updateInfo()?.current_version || '1.0.0' }}
+                    </span>
+                  </div>
+                  @if (updateInfo()?.update_available) {
+                    <div class="text-[11px] text-amber-700 font-semibold mt-0.5">
+                      New version v{{ updateInfo()!.latest_version }} is available!
+                    </div>
+                  } @else {
+                    <div class="text-[11px] text-slate-500 mt-0.5">
+                      {{ updateInfo()?.status === 'up_to_date' ? 'You are running the latest published release.' : 'Checks GitHub Releases over HTTPS for newer versions.' }}
+                    </div>
+                  }
+                </div>
+                <button
+                  type="button"
+                  (click)="checkUpdatesNow()"
+                  [disabled]="isCheckingUpdates()"
+                  class="px-3 py-1.5 bg-slate-100 hover:bg-slate-200 text-slate-800 text-xs font-semibold rounded-lg border border-slate-300 transition shrink-0">
+                  {{ isCheckingUpdates() ? 'Checking...' : 'Check Updates' }}
+                </button>
+              </div>
+
+              @if (updateInfo()?.update_available) {
+                <div class="p-2.5 rounded-lg bg-amber-50 border border-amber-200 space-y-2">
+                  @if (updateInfo()?.notes_preview) {
+                    <p class="text-[11px] text-amber-900 whitespace-pre-line">{{ updateInfo()!.notes_preview }}</p>
+                  }
+                  <div class="flex flex-wrap items-center gap-2">
+                    <a
+                      [href]="updateInfo()!.release_url"
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      class="inline-flex items-center px-3 py-1 bg-amber-600 hover:bg-amber-700 text-white text-[11px] font-semibold rounded-md transition">
+                      Download v{{ updateInfo()!.latest_version }} Release
+                    </a>
+                    @for (asset of updateInfo()!.download_assets || []; track asset.name) {
+                      <a
+                        [href]="asset.url"
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        class="inline-flex items-center px-2 py-1 bg-white hover:bg-amber-100 border border-amber-300 text-amber-900 text-[10px] font-mono rounded">
+                        {{ asset.name }} ({{ asset.size_mb }}MB)
+                      </a>
+                    }
+                    <button
+                      type="button"
+                      (click)="dismissUpdateNotice()"
+                      class="ml-auto text-[11px] text-amber-800 hover:underline">
+                      Dismiss
+                    </button>
+                  </div>
+                </div>
+              }
+            </div>
+
+            <div class="flex items-center justify-between p-3.5 rounded-xl bg-slate-50 border border-slate-200">
+              <div>
+                <div class="text-xs font-bold text-slate-800">Runtime Security Posture Audit</div>
+                @if (securityAudit()) {
+                  <div class="text-[11px] text-slate-500 font-mono truncate max-w-md">
+                    Data Dir: {{ securityAudit()!.data_dir }}
+                  </div>
+                }
+              </div>
+              <button
+                type="button"
+                (click)="runSecurityCheck()"
+                [disabled]="isCheckingSecurity()"
+                class="px-3 py-1.5 bg-slate-800 hover:bg-slate-900 text-white text-xs font-semibold rounded-lg transition">
+                {{ isCheckingSecurity() ? 'Auditing...' : 'Re-Run Audit' }}
+              </button>
+            </div>
+
+            @if (securityAudit()?.checks?.length) {
+              <div class="space-y-2">
+                @for (chk of securityAudit()!.checks; track chk.id) {
+                  <div class="p-3 rounded-lg border border-slate-200 bg-white flex items-start justify-between gap-3">
+                    <div>
+                      <div class="text-xs font-semibold text-slate-800">{{ chk.title }}</div>
+                      <div class="text-[11px] text-slate-500 mt-0.5">{{ chk.details }}</div>
+                    </div>
+                    <span
+                      [ngClass]="chk.status === 'passed' ? 'bg-emerald-100 text-emerald-700' : (chk.status === 'info' ? 'bg-sky-100 text-sky-700' : 'bg-amber-100 text-amber-800')"
+                      class="px-2 py-0.5 rounded text-[10px] font-bold uppercase shrink-0">
+                      {{ chk.status }}
+                    </span>
+                  </div>
+                }
+              </div>
+            }
+
+            <div class="p-4 rounded-xl bg-slate-50 border border-slate-200 space-y-2">
+              <div class="text-xs font-bold text-slate-800 mb-1">Active Security Guardrail Policies</div>
+              <label class="flex items-center gap-2 text-xs text-slate-700 cursor-pointer">
+                <input type="checkbox" [(ngModel)]="securityDraft['strict_localhost_only']" class="accent-sky-600">
+                <span>Restrict desktop &amp; API traffic to loopback interface (127.0.0.1)</span>
+              </label>
+              <label class="flex items-center gap-2 text-xs text-slate-700 cursor-pointer">
+                <input type="checkbox" [(ngModel)]="securityDraft['require_explicit_auth_consent']" class="accent-sky-600">
+                <span>Require explicit user consent before saving portal credentials</span>
+              </label>
+              <label class="flex items-center gap-2 text-xs text-slate-700 cursor-pointer">
+                <input type="checkbox" [(ngModel)]="securityDraft['stop_on_security_challenge']" class="accent-sky-600">
+                <span>Immediately pause browser agents on CAPTCHA / MFA / login walls</span>
+              </label>
+              <label class="flex items-center gap-2 text-xs text-slate-700 cursor-pointer">
+                <input type="checkbox" [(ngModel)]="securityDraft['screen_all_outputs']" class="accent-sky-600">
+                <span>Enforce Content Screening Agent across web research, resumes, and notes</span>
+              </label>
+            </div>
+          </div>
+        }
+      </div>
+
+      <!-- Footer -->
+      <div class="px-6 py-4 border-t border-slate-200 bg-slate-50 flex items-center justify-between gap-2">
+        <span class="text-[11px] text-slate-500">Saved locally to OS user-data directory</span>
+        <div class="flex gap-2">
+          <button
+            type="button"
+            (click)="close()"
+            class="px-4 py-2 text-xs font-medium text-slate-600 hover:bg-slate-200/70 rounded-lg transition">
+            Close
+          </button>
+          <button
+            type="button"
+            (click)="save()"
+            [disabled]="isSaving()"
+            class="px-4 py-2 text-xs font-semibold text-white bg-sky-600 hover:bg-sky-700 disabled:opacity-50 rounded-lg transition shadow-sm">
+            {{ isSaving() ? 'Saving...' : 'Save Configuration' }}
+          </button>
+        </div>
       </div>
     </div>
   </div>

@@ -79,24 +79,24 @@ class TemplateEngine:
             default_lh = "1.50"
             default_fs = "12.5px"
         else: # normal
-            padding = "34px 40px"
-            section_margin = "13px"
-            item_margin = "9px"
-            bullet_margin = "2.5px"
-            default_lh = "1.36"
-            default_fs = "11.5px"
+            padding = "36px 44px"
+            section_margin = "15px"
+            item_margin = "11px"
+            bullet_margin = "3.5px"
+            default_lh = "1.46"
+            default_fs = "13px"
 
         # Explicit user selection overrides density preset (except strict_one_page enforces 1-page ceiling)
         if strict_one_page:
             line_height = default_lh
             font_size = default_fs
         else:
-            if config.line_height and config.line_height not in ("1.36", ""):
+            if config.line_height and config.line_height not in ("1.46", "1.36", ""):
                 line_height = config.line_height
             else:
                 line_height = default_lh
 
-            if config.font_size and config.font_size not in ("11.5px", ""):
+            if config.font_size and config.font_size not in ("13px", "11.5px", ""):
                 font_size = config.font_size
             else:
                 font_size = default_fs
@@ -734,11 +734,19 @@ class TemplateEngine:
                 bullets += f'<li class="{highlight_cls}">{h_rendered}</li>\n'
             
             loc_str = f'&nbsp;&nbsp; <span class="meta-icon">📍</span> {exp.location}' if exp.location else ''
+            exp_techs = [t.strip() for t in (getattr(exp, "technologies", None) or []) if t and t.strip()]
+            tech_line_html = (
+                f'<div class="exp-tech-line" style="font-size: 8.4pt; color: #334155; margin: 2px 0 4px 0; font-weight: 600;">'
+                f'<span style="color: var(--primary-color);">Key Stack:</span> ' + " &bull; ".join(exp_techs[:8]) + "</div>"
+                if len(exp_techs) >= 2
+                else ""
+            )
             exp_html += f"""
             <div class="experience-entry">
                 <div class="exp-role">{exp.role}</div>
                 <div class="exp-company">{comp_display}</div>
                 <div class="exp-meta"><span class="meta-icon">📅</span> {exp.period}{loc_str}</div>
+                {tech_line_html}
                 <ul class="exp-highlights">
                     {client_bullet}{bullets}
                 </ul>
@@ -933,10 +941,10 @@ class TemplateEngine:
     font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
     color: var(--text-primary);
     background-color: transparent;
-    line-height: 1.36;
+    line-height: 1.46;
     padding: 0;
     margin: 0;
-    font-size: 8.5pt;
+    font-size: 9.75pt;
   }}
   .resume-paper {{
     max-width: 840px;
@@ -1085,13 +1093,13 @@ class TemplateEngine:
   }}
   .exp-highlights {{
     list-style-type: disc;
-    padding-left: 15px;
-    font-size: 8.5pt;
+    padding-left: 16px;
+    font-size: 9.75pt;
     color: var(--text-primary);
-    line-height: 1.36;
+    line-height: 1.45;
   }}
   .exp-highlights li {{
-    margin-bottom: 2px;
+    margin-bottom: 3.5px;
   }}
 
   /* Projects */
@@ -1116,9 +1124,9 @@ class TemplateEngine:
 
   /* Right column / Side items */
   .summary-text {{
-    font-size: 8.5pt;
+    font-size: 9.75pt;
     color: var(--text-primary);
-    line-height: 1.4;
+    line-height: 1.46;
     text-align: left;
   }}
   .summary-headline {{
@@ -1235,10 +1243,10 @@ class TemplateEngine:
     text-decoration: underline;
   }}
 
-  /* Print Stylesheet strictly enforcing 1-2 pages maximum */
+  /* Print Stylesheet for crisp multi-page vector PDF */
   @page {{
     size: letter portrait;
-    margin: 8mm 10mm;
+    margin: 12mm 14mm;
   }}
   @media print {{
     html, body {{
@@ -1247,7 +1255,6 @@ class TemplateEngine:
       margin: 0 !important;
       height: auto !important;
       min-height: 0 !important;
-      font-size: 8pt !important;
       -webkit-print-color-adjust: exact !important;
       print-color-adjust: exact !important;
     }}
@@ -1401,6 +1408,13 @@ class TemplateEngine:
                 bullets += f'<li class="{highlight_cls}">{h_rendered}</li>\n'
 
             loc = f" — {exp.location}" if exp.location else ""
+            exp_techs = [t.strip() for t in (getattr(exp, "technologies", None) or []) if t and t.strip()]
+            tech_line_html = (
+                f'<div class="exp-tech-line" style="font-size: 8.8pt; color: #374151; margin-bottom: 4px;">'
+                f'<strong>Core Technical Focus:</strong> ' + " &bull; ".join(exp_techs[:8]) + "</div>"
+                if len(exp_techs) >= 2
+                else ""
+            )
             exp_html += f"""
             <div class="experience-entry" style="margin-bottom: 12px; padding-bottom: 12px; border-bottom: 1px solid #e5e7eb; break-inside: avoid;">
               <div style="display: flex; justify-content: space-between; font-weight: bold; margin-bottom: 2px;">
@@ -1408,6 +1422,7 @@ class TemplateEngine:
                 <span style="font-size: 9pt; font-weight: 600; color: #4b5563;">{exp.period}</span>
               </div>
               <div class="exp-company" style="font-style: italic; font-size: 10pt; margin-bottom: 5px;">{exp.company}{loc}</div>
+              {tech_line_html}
               <ul class="exp-highlights" style="padding-left: 20px; line-height: 1.5;">{bullets}</ul>
             </div>
             """
@@ -1777,8 +1792,9 @@ class TemplateEngine:
                 scope_tag = '<span class="scope-tag">SCOPE &amp; LEADERSHIP:</span>'
 
                 env_pills = ""
-                if getattr(exp, "technologies", None):
-                    pills = "".join([f'<span class="tech-badge sm">{t}</span>' for t in exp.technologies])
+                filtered_env = [t.strip() for t in (getattr(exp, "technologies", None) or []) if t and t.strip()]
+                if filtered_env:
+                    pills = "".join([f'<span class="tech-badge sm">{t}</span>' for t in filtered_env])
                     env_pills = f'<div class="role-env-box"><span class="env-label">Environment:</span><div class="env-pills">{pills}</div></div>'
 
                 # Bullet points

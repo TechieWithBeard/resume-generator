@@ -1,0 +1,472 @@
+<div class="max-w-7xl mx-auto px-4 sm:px-6 py-6 space-y-5">
+  <!-- Header Banner -->
+  <div class="bg-white border border-slate-200 rounded-2xl p-4 sm:p-5 shadow-xs flex flex-wrap items-center justify-between gap-4">
+    <div class="flex items-center gap-3">
+      <button
+        type="button"
+        class="px-3 py-1.5 rounded-lg border border-slate-300 bg-slate-50 hover:bg-slate-100 text-slate-700 text-xs font-semibold cursor-pointer"
+        (click)="goBack()"
+      >
+        ← Back to Resume Studio
+      </button>
+      <div>
+        <div class="flex items-center gap-2 flex-wrap">
+          <span class="text-lg">🔍</span>
+          <h2 class="text-base sm:text-lg font-extrabold text-slate-900 m-0">
+            Job Discovery &amp; Quick-Apply Automation
+          </h2>
+          <span class="px-2 py-0.5 text-[10px] font-bold rounded-full bg-indigo-100 text-indigo-800 border border-indigo-200">
+            Pluggable Sources + UI Navigator
+          </span>
+          <span class="px-2 py-0.5 text-[10px] font-bold rounded-full bg-emerald-100 text-emerald-800 border border-emerald-200">
+            🛡️ Screened &amp; Guardrailed
+          </span>
+        </div>
+        <p class="text-xs text-slate-500 m-0 mt-0.5">
+          Searches pluggable portals, filters against your Source of Truth, extracts full job descriptions, and sends them straight to Resume Tailoring.
+        </p>
+      </div>
+    </div>
+
+    <div class="flex items-center gap-2">
+      <button
+        type="button"
+        class="px-3 py-1.5 rounded-lg border border-indigo-200 bg-indigo-50 hover:bg-indigo-100 text-indigo-800 text-xs font-bold cursor-pointer"
+        (click)="showAddSourceForm.set(!showAddSourceForm())"
+      >
+        {{ showAddSourceForm() ? 'Close Plugin Form' : '+ Plug New Job Source' }}
+      </button>
+    </div>
+  </div>
+
+  <!-- Add Custom Pluggable Source Panel -->
+  @if (showAddSourceForm()) {
+    <div class="bg-indigo-50/70 border border-indigo-200 rounded-2xl p-4 space-y-3">
+      <div class="flex items-center justify-between">
+        <span class="text-xs font-bold text-indigo-950">🔌 Register New Pluggable Career Site / Job Board (HTTPS Only)</span>
+        <span class="text-[11px] text-indigo-700">Validated by SSRF Guardrail</span>
+      </div>
+      <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 text-xs">
+        <input
+          type="text"
+          [(ngModel)]="newSourceName"
+          placeholder="Portal Name (e.g. Promptwatch Careers)"
+          class="px-3 py-2 rounded-lg border border-indigo-200 bg-white focus:outline-none focus:ring-2 focus:ring-indigo-400"
+        />
+        <input
+          type="url"
+          [(ngModel)]="newSourceUrl"
+          placeholder="HTTPS Base URL (e.g. https://jobs.ashbyhq.com/...)"
+          class="px-3 py-2 rounded-lg border border-indigo-200 bg-white focus:outline-none focus:ring-2 focus:ring-indigo-400"
+        />
+        <input
+          type="text"
+          [(ngModel)]="newSourceSearchTemplate"
+          placeholder="Optional search URL ({query}, {location})"
+          class="px-3 py-2 rounded-lg border border-indigo-200 bg-white focus:outline-none focus:ring-2 focus:ring-indigo-400"
+        />
+        <div class="flex items-center justify-between gap-2">
+          <label class="inline-flex items-center gap-1.5 text-slate-700 font-medium cursor-pointer">
+            <input type="checkbox" [(ngModel)]="newSourceRequiresAuth" class="rounded" />
+            <span>Needs Login</span>
+          </label>
+          <button
+            type="button"
+            class="px-4 py-2 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white font-bold cursor-pointer"
+            (click)="addCustomSource()"
+          >
+            Plug Source
+          </button>
+        </div>
+      </div>
+      @if (sourceFormError()) {
+        <div class="text-xs text-red-700 font-semibold">{{ sourceFormError() }}</div>
+      }
+    </div>
+  }
+
+  <!-- Requirements & Source Selector Card -->
+  <div class="bg-white border border-slate-200 rounded-2xl p-5 shadow-xs space-y-4">
+    <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3 text-xs">
+      <div>
+        <label class="block text-[11px] font-bold text-slate-600 uppercase mb-1">Target Role</label>
+        <input
+          type="text"
+          [(ngModel)]="searchRole"
+          placeholder="e.g. Senior Frontend Engineer"
+          class="w-full px-3 py-2 rounded-lg border border-slate-300 bg-slate-50 focus:bg-white focus:outline-none focus:ring-2 focus:ring-sky-400"
+        />
+      </div>
+      <div>
+        <label class="block text-[11px] font-bold text-slate-600 uppercase mb-1">Required Skills / Keywords</label>
+        <input
+          type="text"
+          [(ngModel)]="searchKeywords"
+          placeholder="e.g. Angular, TypeScript, React"
+          class="w-full px-3 py-2 rounded-lg border border-slate-300 bg-slate-50 focus:bg-white focus:outline-none focus:ring-2 focus:ring-sky-400"
+        />
+      </div>
+      <div>
+        <label class="block text-[11px] font-bold text-slate-600 uppercase mb-1">Preferred Location</label>
+        <input
+          type="text"
+          [(ngModel)]="searchLocation"
+          placeholder="e.g. Amsterdam, Netherlands, India"
+          class="w-full px-3 py-2 rounded-lg border border-slate-300 bg-slate-50 focus:bg-white focus:outline-none focus:ring-2 focus:ring-sky-400"
+        />
+      </div>
+      <div>
+        <label class="block text-[11px] font-bold text-slate-600 uppercase mb-1">Min Match Score ({{ minMatchScore }}%)</label>
+        <input
+          type="range"
+          min="0"
+          max="80"
+          step="5"
+          [(ngModel)]="minMatchScore"
+          class="w-full mt-2 accent-sky-600 cursor-pointer"
+        />
+      </div>
+      <div class="flex flex-col justify-end gap-2">
+        <label class="inline-flex items-center gap-2 text-xs font-semibold text-slate-700 cursor-pointer">
+          <input type="checkbox" [(ngModel)]="remoteOnly" class="rounded accent-sky-600" />
+          <span>Remote Only</span>
+        </label>
+        <button
+          type="button"
+          class="w-full py-2 px-4 rounded-xl bg-gradient-to-r from-sky-600 to-indigo-600 hover:from-sky-700 hover:to-indigo-700 text-white text-xs font-bold shadow-sm disabled:opacity-50 cursor-pointer"
+          [disabled]="isSearching() || selectedCount() === 0"
+          (click)="runSearch()"
+          data-testid="run-job-search-btn"
+        >
+          {{ isSearching() ? '🤖 Navigating & Filtering...' : '🚀 Search & Filter Matching Jobs' }}
+        </button>
+      </div>
+    </div>
+
+    <!-- Custom Portal Direct URL if custom_portal selected -->
+    @if (isSourceSelected('custom_portal')) {
+      <div class="text-xs bg-slate-50 border border-slate-200 rounded-xl p-3">
+        <label class="block text-[11px] font-bold text-slate-600 uppercase mb-1">Connected Career Site URL (Optional Direct Board / Posting URL)</label>
+        <input
+          type="url"
+          [(ngModel)]="customPortalUrl"
+          placeholder="https://boards.greenhouse.io/... or https://company.com/careers"
+          class="w-full px-3 py-1.5 rounded-lg border border-slate-300 bg-white focus:outline-none focus:ring-2 focus:ring-sky-400"
+        />
+      </div>
+    }
+
+    <!-- Pluggable Job Sources Chips + Encrypted Credential Status -->
+    <div class="space-y-1.5">
+      <div class="flex items-center justify-between text-[11px]">
+        <span class="font-bold uppercase text-slate-600">Pluggable Job Sources (Max 5 active)</span>
+        <span class="text-slate-500">Click chip to toggle &bull; 🔑 saves encrypted portal keys</span>
+      </div>
+      <div class="flex flex-wrap gap-2">
+        @for (src of sources(); track src.source_id) {
+          <div
+            class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border text-xs transition-all cursor-pointer select-none"
+            [ngClass]="isSourceSelected(src.source_id) ? 'bg-sky-50 border-sky-400 text-sky-900 font-bold shadow-2xs' : 'bg-slate-50 border-slate-200 text-slate-600 hover:bg-slate-100'"
+            (click)="toggleSource(src.source_id)"
+            [title]="src.description"
+          >
+            <span>{{ isSourceSelected(src.source_id) ? '✓' : '+' }}</span>
+            <span>{{ src.display_name }}</span>
+            @if (src.has_saved_credentials) {
+              <button
+                type="button"
+                class="px-1.5 py-0.5 rounded bg-emerald-100 text-emerald-800 text-[10px] font-semibold hover:bg-emerald-200 cursor-pointer"
+                (click)="openCredentialManager(src, $event)"
+                [title]="'Saved encrypted credentials: ' + src.username_masked"
+              >
+                🔑 Saved
+              </button>
+            } @else if (src.uses_browser_navigator) {
+              <button
+                type="button"
+                class="px-1.5 py-0.5 rounded bg-slate-200/80 text-slate-700 text-[10px] font-semibold hover:bg-slate-300 cursor-pointer"
+                (click)="openCredentialManager(src, $event)"
+                title="Add optional login credentials to encrypted vault"
+              >
+                🔑 Key
+              </button>
+            }
+            @if (src.is_custom) {
+              <button
+                type="button"
+                class="ml-0.5 text-slate-400 hover:text-red-600 font-bold cursor-pointer"
+                (click)="removeCustomSource(src.source_id, $event)"
+                title="Remove custom pluggable source"
+              >
+                ×
+              </button>
+            }
+          </div>
+        }
+      </div>
+    </div>
+  </div>
+
+  <!-- Guardrail / Challenge Alert Banner -->
+  @if (challengeAlert()) {
+    <div class="bg-amber-50 border border-amber-300 rounded-2xl p-4 flex flex-wrap items-center justify-between gap-3">
+      <div class="space-y-0.5">
+        <div class="text-xs font-extrabold text-amber-900">
+          🛑 Automation Guardrail Activated ({{ challengeAlert()!.source_name }})
+        </div>
+        <div class="text-xs text-amber-800">{{ challengeAlert()!.message }}</div>
+      </div>
+      <span class="px-2.5 py-1 rounded-lg bg-amber-100 text-amber-900 text-[11px] font-bold border border-amber-300">
+        Zero Anti-Bot Bypass Policy
+      </span>
+    </div>
+  }
+
+  @if (searchError()) {
+    <div class="bg-red-50 border border-red-200 rounded-xl px-4 py-3 text-xs text-red-800 font-semibold">
+      {{ searchError() }}
+    </div>
+  }
+
+  <!-- UI Navigator Execution Steps & Safety Audit Bar -->
+  @if (sourceReports().length > 0) {
+    <div class="bg-white border border-slate-200 rounded-2xl p-4 space-y-2">
+      <div class="flex flex-wrap items-center justify-between gap-2 text-xs">
+        <span class="font-bold text-slate-800 uppercase tracking-wider">🤖 Agent Navigation &amp; Guardrail Report</span>
+        <div class="flex items-center gap-2">
+          <span class="text-slate-600">Discovered: <strong>{{ totalDiscovered() }}</strong> &bull; Filtered Matches: <strong>{{ jobs().length }}</strong></span>
+          @if (safetySummary()) {
+            <span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-50 text-emerald-700 border border-emerald-200">
+              🛡️ Content Screening: {{ safetySummary()!.passed ? 'ALL CLEAN' : 'SANITIZED (' + safetySummary()!.flagged_count + ')' }}
+            </span>
+          }
+        </div>
+      </div>
+      <div class="grid grid-cols-1 md:grid-cols-3 gap-2">
+        @for (rep of sourceReports(); track rep.source_id) {
+          <div class="bg-slate-50 border border-slate-200 rounded-xl p-2.5 text-[11px] space-y-1">
+            <div class="flex items-center justify-between font-bold">
+              <span class="text-slate-800">{{ rep.display_name || rep.source_id }}</span>
+              <span
+                class="px-1.5 py-0.5 rounded text-[10px] font-mono"
+                [ngClass]="rep.status === 'ok' ? 'bg-emerald-100 text-emerald-800' : 'bg-amber-100 text-amber-800'"
+              >
+                {{ rep.status }} ({{ rep.count }})
+              </span>
+            </div>
+            @for (step of rep.ui_steps || []; track step) {
+              <div class="text-slate-600 leading-tight break-all">&bull; {{ step }}</div>
+            }
+          </div>
+        }
+      </div>
+    </div>
+  }
+
+  <!-- Filtered Quick-Apply Job Queue -->
+  @if (jobs().length > 0) {
+    <div class="space-y-3">
+      @for (job of jobs(); track job.id) {
+        <div class="bg-white border border-slate-200 rounded-2xl p-4 sm:p-5 shadow-xs space-y-3 hover:border-sky-300 transition-colors">
+          <div class="flex flex-wrap items-start justify-between gap-3">
+            <div class="space-y-1">
+              <div class="flex flex-wrap items-center gap-2">
+                <h3 class="text-sm sm:text-base font-extrabold text-slate-900 m-0">{{ job.title }}</h3>
+                <span
+                  class="px-2 py-0.5 rounded-full text-[11px] font-extrabold border"
+                  [ngClass]="job.match_score >= 70 ? 'bg-emerald-50 text-emerald-800 border-emerald-200' : (job.match_score >= 45 ? 'bg-sky-50 text-sky-800 border-sky-200' : 'bg-slate-100 text-slate-700 border-slate-200')"
+                >
+                  {{ job.match_score }}% Match
+                </span>
+                <span class="px-2 py-0.5 rounded-md text-[10px] font-bold bg-indigo-50 text-indigo-800 border border-indigo-200">
+                  {{ job.source_name }}
+                </span>
+                @if (job.easy_apply) {
+                  <span class="px-2 py-0.5 rounded-md text-[10px] font-bold bg-amber-50 text-amber-800 border border-amber-200">
+                    ⚡ Easy Apply
+                  </span>
+                }
+                @if (job.remote) {
+                  <span class="px-2 py-0.5 rounded-md text-[10px] font-bold bg-teal-50 text-teal-800 border border-teal-200">
+                    Remote
+                  </span>
+                }
+              </div>
+              <div class="text-xs text-slate-600 font-medium">
+                🏢 {{ job.company || 'Employer' }}
+                @if (job.location) { &bull; 📍 {{ job.location }} }
+                @if (job.salary) { &bull; 💰 {{ job.salary }} }
+                @if (job.posted_at) { &bull; 📅 {{ job.posted_at }} }
+              </div>
+            </div>
+
+            <!-- Action Buttons -->
+            <div class="flex flex-wrap items-center gap-2">
+              <button
+                type="button"
+                class="px-3 py-1.5 rounded-lg border border-slate-300 bg-white hover:bg-slate-50 text-slate-700 text-xs font-semibold cursor-pointer"
+                [disabled]="extractingJobId() === job.id"
+                (click)="job.needs_full_extraction ? extractAndExpandJob(job) : toggleExpandJob(job.id)"
+              >
+                @if (extractingJobId() === job.id) {
+                  ⏳ Extracting Full JD...
+                } @else if (isExpanded(job.id)) {
+                  Hide Full JD ▲
+                } @else {
+                  📄 {{ job.needs_full_extraction ? 'Extract Full JD' : 'Preview Full JD' }}
+                }
+              </button>
+
+              <button
+                type="button"
+                class="px-3.5 py-1.5 rounded-lg bg-sky-600 hover:bg-sky-700 text-white text-xs font-bold shadow-xs cursor-pointer disabled:opacity-50"
+                [disabled]="tailoringJobId() === job.id"
+                (click)="sendToTailorResume(job, true)"
+              >
+                {{ tailoringJobId() === job.id ? '⏳ Preparing...' : '✨ Extract & Generate Tailored Resume' }}
+              </button>
+
+              <a
+                [href]="job.url"
+                target="_blank"
+                rel="noopener noreferrer"
+                class="px-3 py-1.5 rounded-lg border border-emerald-200 bg-emerald-50 hover:bg-emerald-100 text-emerald-800 text-xs font-bold"
+              >
+                Quick Apply ↗
+              </a>
+            </div>
+          </div>
+
+          <!-- Matched Skills Chips -->
+          @if (job.direct_matches.length > 0 || job.missing_skills.length > 0) {
+            <div class="flex flex-wrap items-center gap-1.5 text-[11px]">
+              @for (m of job.direct_matches; track m) {
+                <span class="px-2 py-0.5 rounded bg-emerald-50 text-emerald-800 border border-emerald-200 font-semibold">
+                  ✓ {{ m }}
+                </span>
+              }
+              @for (miss of job.missing_skills.slice(0, 4); track miss) {
+                <span class="px-2 py-0.5 rounded bg-slate-100 text-slate-600 border border-slate-200">
+                  Gap: {{ miss }}
+                </span>
+              }
+            </div>
+          }
+
+          <!-- Snippet Preview -->
+          @if (!isExpanded(job.id) && job.snippet) {
+            <p class="text-xs text-slate-600 m-0 leading-relaxed">{{ job.snippet }}...</p>
+          }
+
+          <!-- Expanded Full Extracted Job Specification -->
+          @if (isExpanded(job.id)) {
+            <div class="bg-slate-50 border border-slate-200 rounded-xl p-3.5 space-y-2">
+              <div class="flex items-center justify-between text-[11px] font-bold uppercase text-slate-600">
+                <span>Full Extracted Job Specification (Screened for Content Safety)</span>
+                <button
+                  type="button"
+                  class="text-sky-700 hover:underline cursor-pointer"
+                  (click)="sendToTailorResume(job, false)"
+                >
+                  Open in Resume Studio Input Only →
+                </button>
+              </div>
+              <pre class="whitespace-pre-wrap font-sans text-xs text-slate-700 leading-relaxed m-0 max-h-80 overflow-y-auto">{{ job.description }}</pre>
+            </div>
+          }
+        </div>
+      }
+    </div>
+  } @else if (!isSearching() && sourceReports().length > 0) {
+    <div class="bg-white border border-slate-200 rounded-2xl p-10 text-center text-xs text-slate-500">
+      No listings matched your current minimum match score or location filter. Try lowering the Min Match Score slider or toggling Remote Only.
+    </div>
+  }
+</div>
+
+<!-- Credential Prompt & Encrypted Vault Modal -->
+@if (credentialModal()) {
+  <div class="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4">
+    <div class="bg-white rounded-2xl border border-slate-200 shadow-2xl max-w-md w-full p-5 space-y-4">
+      <div class="flex items-start justify-between gap-3">
+        <div>
+          <h3 class="text-sm font-extrabold text-slate-900 m-0">
+            🔐 Portal Sign-In &amp; Encrypted Vault ({{ credentialModal()!.source_name }})
+          </h3>
+          <p class="text-xs text-slate-600 mt-1 mb-0">{{ credentialModal()!.message }}</p>
+        </div>
+        <button
+          type="button"
+          class="text-slate-400 hover:text-slate-700 font-bold text-base cursor-pointer"
+          (click)="credentialModal.set(null)"
+        >
+          ×
+        </button>
+      </div>
+
+      <div class="space-y-3 text-xs">
+        <div>
+          <label class="block text-[11px] font-bold text-slate-600 uppercase mb-1">Username / Email</label>
+          <input
+            type="text"
+            [(ngModel)]="credUsername"
+            placeholder="you@example.com"
+            class="w-full px-3 py-2 rounded-lg border border-slate-300 focus:outline-none focus:ring-2 focus:ring-sky-400"
+          />
+        </div>
+        <div>
+          <label class="block text-[11px] font-bold text-slate-600 uppercase mb-1">Password</label>
+          <input
+            type="password"
+            [(ngModel)]="credPassword"
+            placeholder="••••••••••••"
+            class="w-full px-3 py-2 rounded-lg border border-slate-300 focus:outline-none focus:ring-2 focus:ring-sky-400"
+          />
+        </div>
+        @if (credentialModal()!.pendingAction !== 'manage') {
+          <label class="flex items-center gap-2 text-xs text-slate-700 cursor-pointer">
+            <input type="checkbox" [(ngModel)]="credSaveConsent" class="rounded accent-sky-600" />
+            <span>Encrypt &amp; save credentials locally for future reference</span>
+          </label>
+        }
+        <div class="bg-slate-50 border border-slate-200 rounded-lg p-2.5 text-[11px] text-slate-600">
+          🛡️ Guardrail: Encrypted at rest with PBKDF2-HMAC-SHA256 &amp; strict file permissions. Credentials are scrubbed from all logs &amp; observability traces. If CAPTCHA/2FA appears, automation halts cleanly.
+        </div>
+        @if (credError()) {
+          <div class="text-xs text-red-700 font-semibold">{{ credError() }}</div>
+        }
+      </div>
+
+      <div class="flex items-center justify-between gap-2 pt-1">
+        @if (credentialModal()!.pendingAction === 'manage') {
+          <button
+            type="button"
+            class="px-3 py-2 rounded-lg border border-red-200 bg-red-50 hover:bg-red-100 text-red-700 text-xs font-bold cursor-pointer"
+            (click)="deleteSavedCredential(credentialModal()!.source_id)"
+          >
+            Delete Saved Key
+          </button>
+        } @else {
+          <span></span>
+        }
+        <div class="flex items-center gap-2">
+          <button
+            type="button"
+            class="px-3 py-2 rounded-lg border border-slate-300 bg-white text-slate-700 text-xs font-semibold cursor-pointer"
+            (click)="credentialModal.set(null)"
+          >
+            Cancel
+          </button>
+          <button
+            type="button"
+            class="px-4 py-2 rounded-lg bg-sky-600 hover:bg-sky-700 text-white text-xs font-bold cursor-pointer disabled:opacity-50"
+            [disabled]="isSavingCred()"
+            (click)="submitCredentialModal()"
+          >
+            {{ isSavingCred() ? 'Saving...' : (credentialModal()!.pendingAction === 'manage' ? 'Save Encrypted' : 'Continue Safely →') }}
+          </button>
+        </div>
+      </div>
+    </div>
+  </div>
+}

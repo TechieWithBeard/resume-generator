@@ -295,10 +295,10 @@ public enum HeuristicResumeAligner {
                 directMatchesLow.contains($0) || audit.transferableSkills.contains(where: { $0.lowercased().contains("react") })
             })
             if hasReactReq {
-                if ["decomposed high-level architecture", "reusable ui and widget libraries"].contains(where: { hLow.contains($0) }) {
+                if ["decomposed high-level architecture", "reusable ui and widget libraries", "shared widget and ui libraries"].contains(where: { hLow.contains($0) }) {
                     if !cleanH.lowercased().contains("react") {
                         cleanH = cleanH.replacingOccurrences(
-                            of: "(?i)reusable ui and widget libraries",
+                            of: "(?i)(?:reusable ui and widget|shared widget and ui) libraries",
                             with: "reusable component libraries and shared UI frameworks (Angular & React component architecture principles)",
                             options: .regularExpression
                         )
@@ -325,6 +325,11 @@ public enum HeuristicResumeAligner {
 
         for m in audit.directMatches where low.contains(m.lowercased()) {
             score += 10
+        }
+        for fw in ["react", "angular", "vue", "next.js", "nextjs", "typescript"] {
+            if directMatchesLow.contains(fw) && low.range(of: "\\b\(NSRegularExpression.escapedPattern(for: fw))\\b", options: .regularExpression) != nil {
+                score += 60
+            }
         }
         if ["echarts", "highcharts", "data visualization", "dashboards", "charts"].contains(where: { directMatchesLow.contains($0) }) {
             if ["highcharts", "echarts", "visualization", "dashboard"].contains(where: { low.contains($0) }) {
@@ -650,6 +655,12 @@ public enum HeuristicResumeAligner {
         func bulletPriority(_ bullet: String) -> Int {
             let low = bullet.lowercased()
             var score = matchedTerms.reduce(0) { $0 + (!$1.isEmpty && low.contains($1) ? 3 : 0) }
+            let primaryFrameworks = ["react", "angular", "vue", "next.js", "nextjs", "typescript"]
+            for fw in primaryFrameworks where matchedTerms.contains(fw) {
+                if low.range(of: "\\b\(NSRegularExpression.escapedPattern(for: fw))\\b", options: .regularExpression) != nil {
+                    score += 6
+                }
+            }
             if bullet.contains("%") || bullet.contains("5+") || bullet.contains("x") {
                 score += 4
             }

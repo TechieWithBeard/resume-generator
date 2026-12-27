@@ -1,0 +1,17 @@
+# Changelog
+
+All notable changes to **Resume Architect** will be documented in this file.
+
+The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
+and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
+
+## [Unreleased]
+
+## [1.0.0] - 2026-12-27
+
+### Added
+- **Desktop Application (Electron + Python Sidecar):** Hardened `BrowserWindow` shell (`contextIsolation: true`, `nodeIntegration: false`, `sandbox: true`), OS-native user-data separation (`app_paths.py`), and automatic local server lifecycle management.
+- **Security Protocols & Audit Engine:** Loopback-only default bind (`127.0.0.1`), per-launch CSPRNG `X-App-Token` authentication (`hmac.compare_digest`), strict local-only CORS, `nosniff`/`no-referrer`/`SAMEORIGIN` response headers, and `GET /api/security/audit`.
+- **Local Model & Agent Orchestration Controls:** Discover/pull local Ollama models (`GET /api/models/local`, `POST /api/models/pull`), store optional cloud API keys in encrypted Credential Vault (`0600`, PBKDF2-HMAC-SHA256 + Encrypt-then-MAC), and configure per-agent routing (`GET/PUT /api/agents/config`).
+- **AI & Ground Truth Enhancements:** Source of Truth dedicated workspace with AI skill component auto-fill + web research, Chrome/Playwright I&O telemetry, Profanity & Content Screening Agent, regional resume tone adaptation, pluggable Job Finder with encrypted portal credentials, and LLM Stack Validator Agent.
+- **Automated CI/CD & Release Pipeline:** Unified SemVer version sync (`scripts/bump-version.sh`), automated security/test/build gate (`scripts/verify-and-package.sh`), and cross-platform GitHub Releases workflow with SHA-256 checksums.

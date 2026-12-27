@@ -209,7 +209,7 @@ public struct OnDeviceModelsView: View {
                 company: "Thermo Fisher Scientific",
                 keywords: ["TypeScript", "Angular", "React", "Highcharts", "Architecture"],
                 documentType: "resume",
-                strictOnePage: true
+                strictOnePage: false
             )
 
             await MainActor.run {

@@ -9,17 +9,20 @@
         <div class="flex items-center gap-2">
           <h1 class="text-base font-bold text-slate-900 tracking-tight m-0">Resume Architect</h1>
           <app-badge variant="primary" size="sm">ATS Engine</app-badge>
+          <span class="text-[10px] font-mono px-1.5 py-0.5 rounded bg-slate-100 text-slate-500 border border-slate-200 hidden sm:inline">
+            v{{ updateInfo()?.current_version || '1.0.0' }}
+          </span>
         </div>
         <span class="text-xs text-slate-500 hidden sm:block">AI-Targeted Resume Alignment & Real-Time Streamer</span>
       </div>
     </div>
 
     <!-- Header Actions -->
-    <div class="flex items-center gap-3">
+    <div class="flex items-center gap-2 overflow-x-auto">
       <!-- History Button -->
       <button
         type="button"
-        class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-sky-200 bg-sky-50 hover:bg-sky-100/90 text-sky-800 text-xs font-semibold transition-all duration-150 shadow-sm"
+        class="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border border-sky-200 bg-sky-50 hover:bg-sky-100/90 text-sky-800 text-xs font-semibold transition-all duration-150 shadow-sm whitespace-nowrap shrink-0"
         (click)="openHistoryModal()"
         title="View generated company history & saved versions"
         data-testid="history-modal-btn"
@@ -33,18 +36,79 @@
         }
       </button>
 
-      <!-- Ground Truth Button -->
+      <!-- Primary Studio Tab -->
       <button
         type="button"
-        class="inline-flex items-center gap-2 px-3 py-1.5 rounded-lg border border-emerald-200 bg-emerald-50 hover:bg-emerald-100/80 text-emerald-800 text-xs font-semibold transition-all duration-150 shadow-sm"
-        (click)="openBaseResumeModal()"
-        title="View or modify verified Ground Truth base resume"
+        class="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border text-xs font-semibold transition-all duration-150 cursor-pointer whitespace-nowrap shrink-0"
+        [ngClass]="activePage() === 'generator' ? 'border-sky-500 bg-sky-600 text-white shadow-sm' : 'border-slate-200 bg-slate-50 hover:bg-slate-100 text-slate-700'"
+        (click)="openGeneratorPage()"
       >
-        <span class="text-emerald-600">🛡️</span>
-        <span class="hidden md:inline text-emerald-700 font-normal">Source of Truth:</span>
-        <span class="font-bold text-emerald-900">{{ activeResume()?.name || 'Loading...' }}</span>
-        <span class="px-1.5 py-0.5 rounded bg-emerald-200 text-emerald-900 text-[10px] font-bold">Edit</span>
+        <span>✨</span>
+        <span>Resume Studio</span>
       </button>
+
+      <!-- Job Discovery & Quick-Apply Automation Tool -->
+      <button
+        type="button"
+        class="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border text-xs font-semibold transition-all duration-150 cursor-pointer whitespace-nowrap shrink-0"
+        [ngClass]="activePage() === 'job-finder' ? 'border-indigo-600 bg-indigo-600 text-white shadow-sm' : 'border-indigo-200 bg-indigo-50 hover:bg-indigo-100 text-indigo-800'"
+        (click)="openJobFinderPage()"
+        title="Search pluggable job boards, filter matches & auto-extract JDs for Quick Apply"
+        data-testid="job-finder-nav-btn"
+      >
+        <span>🔍</span>
+        <span>Job Finder</span>
+      </button>
+
+      <!-- Ground Truth Dedicated Page Button -->
+      <button
+        type="button"
+        class="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border text-xs font-semibold transition-all duration-150 shadow-sm cursor-pointer whitespace-nowrap shrink-0"
+        [ngClass]="activePage() === 'source-of-truth' ? 'border-emerald-600 bg-emerald-600 text-white' : 'border-emerald-200 bg-emerald-50 hover:bg-emerald-100/80 text-emerald-800'"
+        (click)="openBaseResumeModal()"
+        title="Open dedicated Source of Truth page"
+        data-testid="source-of-truth-nav-btn"
+      >
+        <span>🛡️</span>
+        <span class="hidden xl:inline font-normal" [ngClass]="activePage() === 'source-of-truth' ? 'text-emerald-100' : 'text-emerald-700'">Source of Truth:</span>
+        <span class="font-bold">{{ activeResume()?.name || 'Loading...' }}</span>
+      </button>
+
+      <!-- Observability Token Consumption Badge (clickable -> dedicated Observability page) -->
+      <button
+        type="button"
+        class="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border text-xs font-semibold transition-all duration-150 shadow-sm cursor-pointer whitespace-nowrap shrink-0"
+        [ngClass]="activePage() === 'observability' ? 'border-violet-600 bg-violet-600 text-white' : 'border-violet-200 bg-violet-50 hover:bg-violet-100 text-violet-900'"
+        (click)="openObservabilityPage()"
+        title="Token Observability: last execution & cumulative AI token consumption"
+        data-testid="observability-token-badge"
+      >
+        <span>📊</span>
+        <span class="hidden sm:inline">Tokens:</span>
+        <span class="font-mono font-bold">{{ badgeTokenCount() | number }}</span>
+        @if (totalTokensCount() > badgeTokenCount()) {
+          <span
+            class="px-1.5 py-0.5 rounded-full text-[10px] font-mono font-bold"
+            [ngClass]="activePage() === 'observability' ? 'bg-violet-500 text-white' : 'bg-violet-200/80 text-violet-900'"
+          >
+            Σ {{ totalTokensCount() | number }}
+          </span>
+        }
+      </button>
+
+      <!-- Update Available Indicator -->
+      @if (hasAvailableUpdate()) {
+        <button
+          type="button"
+          class="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border border-amber-300 bg-amber-50 hover:bg-amber-100 text-amber-900 text-xs font-semibold transition-all duration-150 shadow-sm whitespace-nowrap shrink-0"
+          (click)="openSettingsDrawer('security')"
+          title="A newer version of Resume Architect is available on GitHub Releases"
+          data-testid="update-available-badge"
+        >
+          <span class="w-2 h-2 rounded-full bg-amber-500 animate-pulse"></span>
+          <span>Update v{{ updateInfo()!.latest_version }}</span>
+        </button>
+      }
 
       <!-- LLM Provider Settings Button -->
       <button

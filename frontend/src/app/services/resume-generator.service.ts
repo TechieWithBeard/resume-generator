@@ -4,19 +4,35 @@ import {
   GenerationHistoryItem,
   GeneratorStep,
   JobInput,
+  JobSourceInfo,
   LLMConfig,
+  PrefilledJobDraft,
   PreflightReport,
   ResumeData,
   ResumeTemplate,
   TemplateConfig,
   ThoughtLog,
+  TokenExecutionRecord,
+  TokenObservabilitySummary,
 } from '../models/resume.models';
 
 @Injectable({
   providedIn: 'root',
 })
 export class ResumeGeneratorService {
-  private readonly API_BASE = 'http://localhost:8000';
+  private readonly API_BASE = (() => {
+    if (typeof window !== 'undefined') {
+      const injected = (window as any).__RESUME_ARCHITECT_API_BASE__;
+      if (injected && typeof injected === 'string') {
+        return injected.replace(/\/+$/, '');
+      }
+      const origin = window.location?.origin || '';
+      if (origin.startsWith('http') && !origin.includes(':4200')) {
+        return origin.replace(/\/+$/, '');
+      }
+    }
+    return 'http://127.0.0.1:8000';
+  })();
 
   // Reactive State via Signals
   readonly baseResume = signal<ResumeData | null>(null);
@@ -50,8 +66,8 @@ export class ResumeGeneratorService {
     accent_color: '#0284c7',
     text_color: '#1e293b',
     font_family: 'system-ui, -apple-system, sans-serif',
-    font_size: '11.5px',
-    line_height: '1.36',
+    font_size: '13px',
+    line_height: '1.46',
     density: 'normal',
     header_layout: 'left',
     show_tagline: true,
@@ -59,6 +75,7 @@ export class ResumeGeneratorService {
     show_projects: true,
     show_certifications: true,
     show_education: true,
+    strict_one_page: false,
     custom_css: '',
   };
 
@@ -67,12 +84,13 @@ export class ResumeGeneratorService {
       const saved = localStorage.getItem('resume_template_config');
       if (saved) {
         const parsed = JSON.parse(saved);
-        if (parsed.font_size && (parsed.font_size === '14px' || parseFloat(parsed.font_size) >= 13.8)) {
-          parsed.font_size = '11.5px';
+        if (parsed.font_size && parseFloat(parsed.font_size) <= 11.6) {
+          parsed.font_size = '13px';
         }
-        if (parsed.line_height && (parsed.line_height === '1.5' || parseFloat(parsed.line_height) >= 1.48)) {
-          parsed.line_height = '1.36';
+        if (parsed.line_height && parseFloat(parsed.line_height) <= 1.37) {
+          parsed.line_height = '1.46';
         }
+        parsed.strict_one_page = false;
         return { ...this.defaultTemplateConfig, ...parsed };
       }
     } catch (_) {}
@@ -89,21 +107,233 @@ export class ResumeGeneratorService {
     temperature: 0.2,
   });
 
-  // UI Dialog Controls
+  // Navigation & UI Dialog Controls
+  readonly activePage = signal<'generator' | 'source-of-truth' | 'observability' | 'job-finder'>(
+    typeof window !== 'undefined' && window.location.pathname === '/source-of-truth'
+      ? 'source-of-truth'
+      : typeof window !== 'undefined' && window.location.pathname === '/observability'
+        ? 'observability'
+        : typeof window !== 'undefined' && window.location.pathname === '/job-finder'
+          ? 'job-finder'
+          : 'generator'
+  );
+  readonly prefilledJobDraft = signal<PrefilledJobDraft | null>(null);
+  readonly tokenObservability = signal<TokenObservabilitySummary | null>(null);
+  readonly lastExecutionTokens = signal<TokenExecutionRecord | null>(null);
   readonly showBaseResumeModal = signal<boolean>(false);
   readonly showSettingsDrawer = signal<boolean>(false);
+  readonly settingsActiveTab = signal<'models' | 'agents' | 'security'>('models');
   readonly showHistoryModal = signal<boolean>(false);
+  readonly updateInfo = signal<{
+    current_version: string;
+    latest_version: string;
+    update_available: boolean;
+    release_url: string;
+    release_name?: string;
+    published_at?: string;
+    notes_preview?: string;
+    download_assets?: Array<{ name: string; url: string; size_mb: number }>;
+    status?: string;
+    checked_at?: string;
+  } | null>(null);
+  readonly dismissedUpdateVersion = signal<string | null>(null);
   readonly generationHistory = signal<GenerationHistoryItem[]>([]);
+  readonly agentConfig = signal<any | null>(null);
+  readonly localModelsInfo = signal<{
+    ollama_running: boolean;
+    base_url: string;
+    installed_models: Array<{ name: string; size_gb: number; parameter_size?: string; family?: string }>;
+    recommended_models: Array<{ name: string; label: string; size_hint: string }>;
+    error?: string | null;
+  } | null>(null);
+  readonly securityAudit = signal<{
+    overall: string;
+    passed_count: number;
+    warning_count: number;
+    total_checks: number;
+    data_dir: string;
+    checks: Array<{ id: string; title: string; status: string; details: string }>;
+  } | null>(null);
 
   constructor() {
+    if (typeof window !== 'undefined') {
+      window.addEventListener('popstate', () => {
+        const p = window.location.pathname;
+        const next = p === '/source-of-truth'
+          ? 'source-of-truth'
+          : p === '/observability'
+            ? 'observability'
+            : p === '/job-finder'
+              ? 'job-finder'
+              : 'generator';
+        this.activePage.set(next);
+      });
+    }
     this.init();
   }
 
+  navigateToPage(page: 'generator' | 'source-of-truth' | 'observability' | 'job-finder'): void {
+    this.activePage.set(page);
+    this.showBaseResumeModal.set(false);
+    if (typeof window !== 'undefined') {
+      const targetPath = page === 'source-of-truth'
+        ? '/source-of-truth'
+        : page === 'observability'
+          ? '/observability'
+          : page === 'job-finder'
+            ? '/job-finder'
+            : '/';
+      if (window.location.pathname !== targetPath) {
+        window.history.pushState({ page }, '', targetPath);
+      }
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    }
+  }
+
+  sendJobToStudio(draft: PrefilledJobDraft, autoGenerate = true): void {
+    this.prefilledJobDraft.set(draft);
+    this.navigateToPage('generator');
+    if (autoGenerate && draft.job_description && this.baseResume()) {
+      this.startGeneration({
+        job_description: draft.job_description,
+        linkedin_url: draft.linkedin_url,
+        target_title: draft.target_title || undefined,
+        document_type: this.documentMode(),
+        strict_one_page: false,
+      });
+    }
+  }
+
   async init() {
+    await this.loadAgentConfig();
     await this.loadBaseResume();
     await this.loadTemplates();
     await this.loadTemplateConfig();
     await this.loadHistory();
+    await this.loadTokenObservability();
+    this.checkForUpdates(false);
+  }
+
+  async checkForUpdates(force = false): Promise<void> {
+    try {
+      const res = await fetch(`${this.API_BASE}/api/updates/check${force ? '?force=1' : ''}`);
+      if (res.ok) {
+        const data = await res.json();
+        this.updateInfo.set(data);
+      }
+    } catch {
+      // ignore offline update check errors
+    }
+  }
+
+  async loadAgentConfig(): Promise<any | null> {
+    try {
+      const res = await fetch(`${this.API_BASE}/api/agents/config`);
+      if (res.ok) {
+        const data = await res.json();
+        if (data?.config) {
+          this.agentConfig.set(data.config);
+          this.llmConfig.update((curr) => ({
+            ...curr,
+            provider: data.config.default_provider || curr.provider,
+            model_name: data.config.default_model || curr.model_name,
+            base_url: data.config.ollama_base_url || curr.base_url,
+            temperature:
+              typeof data.config.temperature === 'number' ? data.config.temperature : curr.temperature,
+          }));
+          return data.config;
+        }
+      }
+    } catch {
+      // ignore offline boot
+    }
+    return null;
+  }
+
+  async saveAgentConfig(payload: Record<string, any>): Promise<any> {
+    const res = await fetch(`${this.API_BASE}/api/agents/config`, {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload),
+    });
+    const data = await res.json();
+    if (!res.ok || !data?.success) {
+      throw new Error(data?.error || 'Failed to save agent configuration.');
+    }
+    this.agentConfig.set(data.config);
+    this.llmConfig.update((curr) => ({
+      ...curr,
+      provider: data.config.default_provider || curr.provider,
+      model_name: data.config.default_model || curr.model_name,
+      base_url: data.config.ollama_base_url || curr.base_url,
+      temperature:
+        typeof data.config.temperature === 'number' ? data.config.temperature : curr.temperature,
+    }));
+    return data.config;
+  }
+
+  async loadLocalModels(baseUrl?: string): Promise<void> {
+    const qs = baseUrl ? `?base_url=${encodeURIComponent(baseUrl)}` : '';
+    const res = await fetch(`${this.API_BASE}/api/models/local${qs}`);
+    if (res.ok) {
+      const data = await res.json();
+      this.localModelsInfo.set(data);
+    }
+  }
+
+  async pullLocalModel(modelName: string, baseUrl?: string): Promise<{ success: boolean; error?: string; message?: string }> {
+    const res = await fetch(`${this.API_BASE}/api/models/pull`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ model: modelName, base_url: baseUrl }),
+    });
+    const data = await res.json();
+    if (data?.success) {
+      await this.loadLocalModels(baseUrl);
+    }
+    return data;
+  }
+
+  async loadSecurityAudit(): Promise<void> {
+    const res = await fetch(`${this.API_BASE}/api/security/audit`);
+    if (res.ok) {
+      const data = await res.json();
+      this.securityAudit.set(data);
+    }
+  }
+
+  async loadTokenObservability(): Promise<void> {
+    try {
+      const res = await fetch(`${this.API_BASE}/api/observability/tokens`);
+      if (res.ok) {
+        const summary: TokenObservabilitySummary = await res.json();
+        this.tokenObservability.set(summary);
+        if (summary.last_execution) {
+          this.lastExecutionTokens.set(summary.last_execution);
+        }
+      }
+    } catch {
+      // ignore initial offline state
+    }
+  }
+
+  async clearTokenObservability(): Promise<void> {
+    try {
+      const res = await fetch(`${this.API_BASE}/api/observability/tokens`, { method: 'DELETE' });
+      if (res.ok) {
+        const summary: TokenObservabilitySummary = await res.json();
+        this.tokenObservability.set(summary);
+        this.lastExecutionTokens.set(null);
+      }
+    } catch {
+      // ignore
+    }
+  }
+
+  private recordClientTokenUsage(usage?: TokenExecutionRecord): void {
+    if (!usage) return;
+    this.lastExecutionTokens.set(usage);
+    this.loadTokenObservability();
   }
 
   async loadBaseResume(): Promise<void> {
@@ -226,8 +456,14 @@ export class ResumeGeneratorService {
       const res = await fetch(`${this.API_BASE}/api/template/config`);
       if (res.ok) {
         const data: TemplateConfig = await res.json();
-        this.templateConfig.set(data);
-        localStorage.setItem('resume_template_config', JSON.stringify(data));
+        const normalized: TemplateConfig = {
+          ...data,
+          font_size: data.font_size && parseFloat(data.font_size) <= 11.6 ? '13px' : data.font_size,
+          line_height: data.line_height && parseFloat(data.line_height) <= 1.37 ? '1.46' : data.line_height,
+          strict_one_page: false,
+        };
+        this.templateConfig.set(normalized);
+        localStorage.setItem('resume_template_config', JSON.stringify(normalized));
       }
     } catch (err) {
       console.warn('Could not fetch template config from server, using local defaults:', err);
@@ -456,7 +692,118 @@ export class ResumeGeneratorService {
       throw new Error(errData.error || `Failed to rephrase bullet (status ${res.status})`);
     }
 
-    return await res.json();
+    const data = await res.json();
+    this.recordClientTokenUsage(data?.token_usage);
+    return data;
+  }
+
+  async generateSkillComponents(params: {
+    skill: string;
+    role?: string;
+    company?: string;
+    existing_highlights?: string[];
+    existing_technologies?: string[];
+    confirm_spelling?: boolean;
+    check_only?: boolean;
+    use_browser_research?: boolean;
+    force_browser_research?: boolean;
+  }): Promise<{
+    success: boolean;
+    needs_confirmation?: boolean;
+    possible_typo?: boolean;
+    entered_skill?: string;
+    suggested_skill?: string;
+    typo_message?: string;
+    skill?: string;
+    technical_components?: string[];
+    web_hints?: string[];
+    achievement_task?: string;
+    suggested_category?: string;
+    provider?: string;
+    research_engine?: string;
+    research_sources?: { title: string; url: string; snippet: string }[];
+    error?: string;
+  }> {
+    const res = await fetch(`${this.API_BASE}/api/resume/skill-components`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        ...params,
+        llm_config: this.llmConfig(),
+      }),
+    });
+    if (!res.ok) {
+      const errData = await res.json().catch(() => ({}));
+      throw new Error(errData.error || `Failed to generate skill components (status ${res.status})`);
+    }
+    const data = await res.json();
+    this.recordClientTokenUsage(data?.token_usage);
+    return data;
+  }
+
+  async researchWithBrowser(params: {
+    query: string;
+    mode?: 'skill' | 'job' | 'company' | 'url';
+    role?: string;
+    company?: string;
+    url?: string;
+  }): Promise<{
+    success: boolean;
+    query?: string;
+    engine_used?: string;
+    sources?: { title: string; url: string; snippet: string }[];
+    summary?: string;
+    technical_hints?: string[];
+    error?: string;
+  }> {
+    const res = await fetch(`${this.API_BASE}/api/research/browser`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(params),
+    });
+    if (!res.ok) {
+      const errData = await res.json().catch(() => ({}));
+      throw new Error(errData.error || `Browser research failed (status ${res.status})`);
+    }
+    const data = await res.json();
+    this.loadTokenObservability();
+    return data;
+  }
+
+  async formatCompanySection(params: {
+    role?: string;
+    company?: string;
+    period?: string;
+    location?: string;
+    scope?: string;
+    highlights: string[];
+    technologies?: string[];
+    skill_descriptions?: Record<string, string>;
+  }): Promise<{
+    success: boolean;
+    provider?: string;
+    original?: { scope: string; highlights: string[]; technologies: string[] };
+    formatted?: { scope: string; highlights: string[]; technologies: string[] };
+    diff_items?: { before: string; after: string; status: string }[];
+    added_technologies?: string[];
+    changes_summary?: string;
+    error?: string;
+  }> {
+    const res = await fetch(`${this.API_BASE}/api/resume/format-company`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        ...params,
+        llm_config: this.llmConfig(),
+      }),
+    });
+    if (!res.ok) {
+      const errData = await res.json().catch(() => ({}));
+      throw new Error(errData.error || `Failed to format company section (status ${res.status})`);
+    }
+    const data = await res.json();
+    this.recordClientTokenUsage(data?.token_usage);
+    return data;
   }
 
   async generateHiringNote(jobInput: JobInput): Promise<{
@@ -486,7 +833,102 @@ export class ResumeGeneratorService {
       throw new Error(`Failed to generate message to hiring team (status ${res.status})`);
     }
 
+    const data = await res.json();
+    this.recordClientTokenUsage(data?.token_usage);
+    return data;
+  }
+
+  // ── Pluggable Job Discovery & Quick-Apply Automation APIs ──
+  async listJobSources(): Promise<JobSourceInfo[]> {
+    const res = await fetch(`${this.API_BASE}/api/jobs/sources`);
+    if (!res.ok) return [];
+    const data = await res.json();
+    return data.sources || [];
+  }
+
+  async registerJobSource(payload: {
+    display_name: string;
+    base_url: string;
+    search_url_template?: string;
+    requires_auth?: boolean;
+    supports_easy_apply?: boolean;
+    description?: string;
+  }): Promise<{ success: boolean; source?: JobSourceInfo; error?: string }> {
+    const res = await fetch(`${this.API_BASE}/api/jobs/sources`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload),
+    });
     return await res.json();
+  }
+
+  async deleteJobSource(sourceId: string): Promise<void> {
+    await fetch(`${this.API_BASE}/api/jobs/sources?id=${encodeURIComponent(sourceId)}`, { method: 'DELETE' });
+  }
+
+  async saveJobCredentials(payload: {
+    source_id: string;
+    username: string;
+    password: string;
+    consent_to_save: boolean;
+  }): Promise<any> {
+    const res = await fetch(`${this.API_BASE}/api/jobs/credentials`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload),
+    });
+    const data = await res.json();
+    if (!res.ok) {
+      throw new Error(data.error || 'Failed to save credentials.');
+    }
+    return data;
+  }
+
+  async deleteJobCredentials(sourceId: string): Promise<void> {
+    await fetch(`${this.API_BASE}/api/jobs/credentials?source_id=${encodeURIComponent(sourceId)}`, {
+      method: 'DELETE',
+    });
+  }
+
+  async searchDiscoveredJobs(payload: {
+    requirements: Record<string, any>;
+    source_ids: string[];
+    credentials?: { source_id: string; username: string; password: string; save_credentials: boolean };
+  }): Promise<any> {
+    const res = await fetch(`${this.API_BASE}/api/jobs/search`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        ...payload,
+        base_resume: this.baseResume(),
+        llm_config: this.llmConfig(),
+      }),
+    });
+    const data = await res.json();
+    this.loadTokenObservability();
+    return data;
+  }
+
+  async extractFullJob(payload: {
+    url: string;
+    source_id?: string;
+    title?: string;
+    company?: string;
+    location?: string;
+    existing_description?: string;
+    credentials?: { source_id: string; username: string; password: string; save_credentials: boolean };
+  }): Promise<any> {
+    const res = await fetch(`${this.API_BASE}/api/jobs/extract`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        ...payload,
+        llm_config: this.llmConfig(),
+      }),
+    });
+    const data = await res.json();
+    this.loadTokenObservability();
+    return data;
   }
 
   /**
@@ -617,7 +1059,28 @@ export class ResumeGeneratorService {
       ]);
     } else if (type === 'audit') {
       this.auditReport.set(data.data || data);
+    } else if (type === 'token_usage') {
+      this.recordClientTokenUsage(data.data || data);
     } else if (type === 'complete') {
+      if (data.token_usage) {
+        this.recordClientTokenUsage(data.token_usage);
+      } else {
+        this.loadTokenObservability();
+      }
+      if (data.content_safety) {
+        const s = data.content_safety;
+        const safetyStatus = s.passed
+          ? `Clean (${s.screener})`
+          : `${String(s.action || 'sanitized').toUpperCase()} (${(s.categories || []).join(', ') || 'policy'}) via ${s.screener}`;
+        this.streamLogs.update((logs) => [
+          ...logs,
+          {
+            step: 'screening',
+            content: `🛡️ Profanity & Explicit Content Screening Agent: ${safetyStatus}`,
+            timestamp: data.timestamp || new Date().toLocaleTimeString(),
+          },
+        ]);
+      }
       const currentStream = this.activeStreamingText().trim();
       if (currentStream) {
         this.streamLogs.update((logs) => [

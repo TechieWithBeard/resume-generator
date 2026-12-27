@@ -1,0 +1,750 @@
+<div class="max-w-6xl mx-auto px-4 sm:px-6 py-6 space-y-5">
+  <!-- Dedicated Page Top Bar -->
+  <div class="bg-white border border-slate-200 rounded-2xl p-4 sm:p-5 shadow-xs flex flex-wrap items-center justify-between gap-4">
+    <div class="flex items-center gap-3 min-w-0">
+      <button
+        type="button"
+        class="px-3 py-1.5 rounded-lg border border-slate-300 bg-slate-50 hover:bg-slate-100 text-slate-700 text-xs font-semibold transition-colors cursor-pointer"
+        (click)="goBackToGenerator()"
+      >
+        ← Back to Resume Studio
+      </button>
+      <div class="min-w-0">
+        <div class="flex items-center gap-2 flex-wrap">
+          <span class="text-lg">🛡️</span>
+          <h2 class="text-base sm:text-lg font-extrabold text-slate-900 m-0">
+            Candidate Ground Truth (Source of Truth)
+          </h2>
+          @if (isDirty()) {
+            <span class="px-2 py-0.5 text-[10px] font-bold rounded-full bg-amber-100 text-amber-800 border border-amber-200">
+              Unsaved Changes
+            </span>
+          } @else {
+            <span class="px-2 py-0.5 text-[10px] font-bold rounded-full bg-emerald-100 text-emerald-800 border border-emerald-200">
+              Synced ✓
+            </span>
+          }
+        </div>
+        <p class="text-xs text-slate-500 m-0 mt-0.5">
+          Manage verified work sections, per-company skill components &amp; tasks, and confirm AI rewrites before saving.
+        </p>
+      </div>
+    </div>
+
+    <div class="flex items-center gap-2">
+      <button
+        type="button"
+        class="px-3 py-1.5 rounded-lg border border-slate-300 hover:bg-slate-100 text-slate-600 text-xs font-semibold transition-colors cursor-pointer"
+        (click)="onReset()"
+      >
+        ↺ Reset
+      </button>
+      <button
+        type="button"
+        class="px-4 py-1.5 rounded-lg bg-sky-600 hover:bg-sky-700 disabled:opacity-50 text-white text-xs font-bold transition-colors shadow-sm cursor-pointer"
+        [disabled]="isSaving()"
+        (click)="onSave()"
+        data-testid="save-ground-truth-btn"
+      >
+        {{ isSaving() ? 'Saving...' : '💾 Save Ground Truth' }}
+      </button>
+    </div>
+  </div>
+
+  @if (saveSuccessMessage()) {
+    <div class="p-3 bg-emerald-50 border border-emerald-200 text-emerald-800 text-xs font-semibold rounded-xl flex items-center justify-between">
+      <span>✓ {{ saveSuccessMessage() }}</span>
+      <button type="button" class="text-emerald-700 hover:text-emerald-950 font-bold" (click)="saveSuccessMessage.set(null)">✕</button>
+    </div>
+  }
+
+  <!-- Page Mode Tabs -->
+  <div class="flex flex-wrap items-center justify-between gap-3">
+    <div class="inline-flex flex-wrap bg-white p-1 rounded-xl border border-slate-200 shadow-xs gap-1">
+      <button
+        type="button"
+        class="px-4 py-2 text-xs font-semibold rounded-lg transition-all flex items-center gap-1.5 cursor-pointer"
+        [ngClass]="editMode() === 'form' ? 'bg-sky-600 text-white shadow-xs font-bold' : 'text-slate-600 hover:text-slate-900 hover:bg-slate-50'"
+        (click)="onSwitchMode('form')"
+      >
+        <span>📋</span>
+        <span>Profile &amp; Company Sections</span>
+      </button>
+      <button
+        type="button"
+        class="px-4 py-2 text-xs font-semibold rounded-lg transition-all flex items-center gap-1.5 cursor-pointer"
+        [ngClass]="editMode() === 'skills' ? 'bg-indigo-600 text-white shadow-xs font-bold' : 'text-slate-600 hover:text-slate-900 hover:bg-slate-50'"
+        (click)="onSwitchMode('skills')"
+        data-testid="sot-skills-tab"
+      >
+        <span>🧩</span>
+        <span>Skills &amp; Technical Components</span>
+      </button>
+      <button
+        type="button"
+        class="px-4 py-2 text-xs font-semibold rounded-lg transition-all flex items-center gap-1.5 cursor-pointer"
+        [ngClass]="editMode() === 'raw' ? 'bg-sky-600 text-white shadow-xs font-bold' : 'text-slate-600 hover:text-slate-900 hover:bg-slate-50'"
+        (click)="onSwitchMode('raw')"
+      >
+        <span>📖</span>
+        <span>Raw Knowledge Base</span>
+      </button>
+      <button
+        type="button"
+        class="px-4 py-2 text-xs font-semibold rounded-lg transition-all flex items-center gap-1.5 cursor-pointer"
+        [ngClass]="editMode() === 'json' ? 'bg-sky-600 text-white shadow-xs font-bold' : 'text-slate-600 hover:text-slate-900 hover:bg-slate-50'"
+        (click)="onSwitchMode('json')"
+      >
+        <span>&#123; &#125;</span>
+        <span>JSON Schema</span>
+      </button>
+    </div>
+
+    <!-- Compact Upload Button -->
+    <div
+      class="border border-dashed rounded-xl px-3.5 py-2 text-xs transition-all cursor-pointer bg-white"
+      [ngClass]="isDragOver() ? 'border-sky-500 bg-sky-50' : 'border-slate-300 hover:border-sky-400'"
+      (dragover)="onDragOver($event)"
+      (dragleave)="onDragLeave($event)"
+      (drop)="onDrop($event)"
+      (click)="fileInput.click()"
+    >
+      <input #fileInput type="file" class="hidden" accept=".pdf,.docx,.txt,.md,.json" (change)="onFileSelected($event)" [disabled]="isUploading()" />
+      @if (isUploading()) {
+        <span class="text-sky-700 font-semibold">Analyzing uploaded resume...</span>
+      } @else {
+        <span class="font-semibold text-slate-700">📄 Import Resume (PDF / DOCX / TXT / JSON)</span>
+      }
+    </div>
+  </div>
+
+  @if (uploadMessage()) {
+    <div
+      class="p-3 rounded-xl text-xs font-medium border flex items-start justify-between gap-2"
+      [ngClass]="uploadIsError() ? 'bg-red-50 text-red-700 border-red-200' : 'bg-emerald-50 text-emerald-800 border-emerald-300'"
+    >
+      <span>{{ uploadMessage() }}</span>
+      <button type="button" class="font-bold" (click)="uploadMessage.set(null)">✕</button>
+    </div>
+  }
+
+  <!-- Reusable Inline Skill Typo & ATS Technical Components Confirmation Template -->
+  <ng-template #skillConfirmPanel>
+    @if (skillTypoPrompt(); as typo) {
+      <div class="bg-amber-50 border-2 border-amber-400 rounded-xl p-3.5 space-y-2.5 shadow-xs mt-2" data-testid="skill-typo-confirm-box">
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <div class="flex items-center gap-2">
+            <span class="text-base">⚠️</span>
+            <div>
+              <div class="text-xs font-extrabold text-amber-950">Confirm Skill Spelling Before Adding ATS Components</div>
+              <div class="text-xs text-amber-900 mt-0.5">{{ typo.typo_message }}</div>
+            </div>
+          </div>
+          <span class="px-2 py-0.5 text-[10px] font-bold rounded bg-amber-200 text-amber-950">Spelling Check</span>
+        </div>
+        <div class="flex flex-wrap items-center justify-end gap-2">
+          <button type="button" class="px-3 py-1 rounded-lg border border-slate-300 bg-white hover:bg-slate-50 text-slate-600 text-xs font-semibold cursor-pointer" (click)="discardSkillTypoPrompt()">✕ Cancel</button>
+          <button type="button" class="px-3 py-1 rounded-lg border border-amber-400 bg-white hover:bg-amber-100 text-amber-950 text-xs font-bold cursor-pointer" (click)="resolveSkillTypoPrompt(false)" data-testid="keep-typed-skill-btn">Keep "{{ typo.entered_skill }}" &amp; Proceed</button>
+          <button type="button" class="px-3.5 py-1 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold shadow-xs cursor-pointer" (click)="resolveSkillTypoPrompt(true)" data-testid="use-suggested-skill-btn">✓ Use "{{ typo.suggested_skill }}" &amp; Generate Components</button>
+        </div>
+      </div>
+    }
+
+    @if (skillProposal()) {
+      <div class="bg-indigo-50/90 border-2 border-indigo-300 rounded-xl p-3.5 space-y-3 shadow-xs mt-2" data-testid="skill-proposal-confirm-box">
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <div class="flex items-center gap-2">
+            <span class="text-base">🧩</span>
+            <div>
+              <div class="text-xs font-extrabold text-indigo-950">
+                Confirm ATS Quick-Pointer Skills for "{{ skillProposal()!.skill }}"
+              </div>
+              <div class="text-[11px] text-indigo-700">
+                Company: <strong>{{ formData.experience[skillProposal()!.targetExpIdx]?.company || 'Selected Role' }}</strong>
+                &bull; Category: <span class="font-mono">{{ skillProposal()!.suggested_category }}</span>
+                &bull; Engine: <span class="font-mono">{{ skillProposal()!.provider }}</span>
+                @if (skillProposal()!.research_engine && skillProposal()!.research_engine !== 'none' && skillProposal()!.research_engine !== 'offline') {
+                  &bull; Web Lookup: <span class="font-mono text-emerald-700 font-bold">{{ skillProposal()!.research_engine }}</span>
+                }
+              </div>
+            </div>
+          </div>
+          <span class="px-2 py-0.5 text-[10px] font-bold rounded bg-indigo-200/80 text-indigo-900">
+            Click chips to toggle
+          </span>
+        </div>
+
+        @if ((skillProposal()!.research_sources || []).length > 0 || (skillProposal()!.web_hints || []).length > 0) {
+          <div class="bg-white/80 border border-indigo-200 rounded-lg p-2 space-y-1.5">
+            <div class="text-[10px] font-bold uppercase text-indigo-800">🌐 Live Chrome / Web Research & Extracted Signals</div>
+            @if ((skillProposal()!.web_hints || []).length > 0) {
+              <div class="flex flex-wrap gap-1">
+                @for (hint of skillProposal()!.web_hints; track hint) {
+                  <span class="px-1.5 py-0.5 text-[10px] font-medium rounded bg-emerald-50 text-emerald-800 border border-emerald-200">
+                    {{ hint }}
+                  </span>
+                }
+              </div>
+            }
+            @for (src of skillProposal()!.research_sources; track src.url) {
+              <div class="text-[11px] text-slate-700 truncate">
+                <a [href]="src.url" target="_blank" rel="noopener noreferrer" class="font-semibold text-indigo-700 hover:underline">{{ src.title }}</a>
+                — <span class="text-slate-500">{{ src.snippet }}</span>
+              </div>
+            }
+          </div>
+        }
+
+        <div class="bg-white rounded-lg p-3 border border-indigo-200 space-y-2">
+          <div class="text-[11px] font-bold text-slate-600 uppercase">Technical Sub-Skills / ATS Quick Pointers ({{ skillProposal()!.selected_components.length }} selected)</div>
+          <div class="flex flex-wrap gap-1.5">
+            @for (comp of skillProposal()!.technical_components; track comp) {
+              <button
+                type="button"
+                class="px-2.5 py-1 text-[11px] font-semibold rounded-md border transition-colors cursor-pointer"
+                [ngClass]="isComponentSelected(comp) ? 'bg-indigo-600 text-white border-indigo-600' : 'bg-slate-50 text-slate-500 border-slate-300 line-through'"
+                (click)="toggleProposalComponent(comp)"
+              >
+                {{ isComponentSelected(comp) ? '✓' : '+' }} {{ comp }}
+              </button>
+            }
+          </div>
+          <label class="flex items-center gap-1.5 text-[11px] text-slate-600 font-medium cursor-pointer pt-1">
+            <input type="checkbox" [(ngModel)]="skillProposal()!.alsoAddBullet" />
+            <span>Also add summary pointer line as a bullet in Achievements &amp; Tasks</span>
+          </label>
+        </div>
+
+        <div class="flex items-center justify-end gap-2">
+          <button type="button" class="px-3 py-1 rounded-lg border border-slate-300 bg-white hover:bg-slate-50 text-slate-700 text-xs font-semibold cursor-pointer" (click)="discardSkillProposal()">✕ Discard</button>
+          <button type="button" class="px-4 py-1 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold shadow-xs cursor-pointer" (click)="confirmSkillProposal()" data-testid="confirm-skill-proposal-btn">
+            ✓ Confirm &amp; Add {{ skillProposal()!.selected_components.length }} ATS Skill(s)
+          </button>
+        </div>
+      </div>
+    }
+  </ng-template>
+
+  <!-- TAB 1: Profile & Company Work Sections -->
+  @if (editMode() === 'form') {
+    <div class="space-y-5">
+      <!-- Candidate Identification + Summary -->
+      <div class="bg-white p-4 sm:p-5 rounded-2xl border border-slate-200 shadow-xs space-y-3">
+        <div class="text-xs font-bold text-slate-800 uppercase tracking-wider">Candidate Identification &amp; Executive Summary</div>
+        <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
+          <div>
+            <label class="block text-xs font-semibold text-slate-700 mb-1">Full Name</label>
+            <input type="text" class="w-full px-3 py-1.5 text-xs bg-slate-50 border border-slate-300 rounded-lg" [(ngModel)]="formData.name" (ngModelChange)="markDirty()" />
+          </div>
+          <div>
+            <label class="block text-xs font-semibold text-slate-700 mb-1">Headline Title</label>
+            <input type="text" class="w-full px-3 py-1.5 text-xs bg-slate-50 border border-slate-300 rounded-lg" [(ngModel)]="formData.title" (ngModelChange)="markDirty()" />
+          </div>
+          <div>
+            <label class="block text-xs font-semibold text-slate-700 mb-1">Location</label>
+            <input type="text" class="w-full px-3 py-1.5 text-xs bg-slate-50 border border-slate-300 rounded-lg" [(ngModel)]="formData.location" (ngModelChange)="markDirty()" />
+          </div>
+          <div>
+            <label class="block text-xs font-semibold text-slate-700 mb-1">Email</label>
+            <input type="email" class="w-full px-3 py-1.5 text-xs bg-slate-50 border border-slate-300 rounded-lg" [(ngModel)]="formData.email" (ngModelChange)="markDirty()" />
+          </div>
+          <div>
+            <label class="block text-xs font-semibold text-slate-700 mb-1">LinkedIn</label>
+            <input type="text" class="w-full px-3 py-1.5 text-xs bg-slate-50 border border-slate-300 rounded-lg" [(ngModel)]="formData.linkedin" (ngModelChange)="markDirty()" />
+          </div>
+          <div>
+            <label class="block text-xs font-semibold text-slate-700 mb-1">Portfolio / GitHub</label>
+            <input type="text" class="w-full px-3 py-1.5 text-xs bg-slate-50 border border-slate-300 rounded-lg" [(ngModel)]="formData.portfolio" (ngModelChange)="markDirty()" />
+          </div>
+        </div>
+
+        <div>
+          <label class="block text-xs font-semibold text-slate-700 mb-1">Executive Summary</label>
+          <textarea rows="3" class="w-full p-2.5 text-xs bg-slate-50 border border-slate-300 rounded-lg leading-relaxed" [(ngModel)]="formData.summary" (ngModelChange)="markDirty()"></textarea>
+        </div>
+      </div>
+
+      <!-- Company Work Sections -->
+      <div class="bg-white p-4 sm:p-5 rounded-2xl border border-slate-200 shadow-xs space-y-4">
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <div class="flex items-center gap-2">
+            <span class="text-xs font-bold text-slate-800 uppercase tracking-wider">Company Work Sections &amp; AI Formatter</span>
+            <span class="text-[11px] text-slate-500 font-mono bg-slate-100 px-2 py-0.5 rounded">{{ formData.experience.length }} Companies</span>
+          </div>
+          <div class="flex items-center gap-2">
+            @if (formData.experience.length > 0) {
+              <button type="button" class="text-xs text-slate-600 hover:text-slate-900 font-medium px-2 py-1 rounded hover:bg-slate-100 cursor-pointer" (click)="expandAllExp()">Expand All</button>
+              <button type="button" class="text-xs text-slate-600 hover:text-slate-900 font-medium px-2 py-1 rounded hover:bg-slate-100 cursor-pointer" (click)="collapseAllExp()">Collapse All</button>
+            }
+            <button type="button" class="px-3 py-1.5 text-xs font-bold rounded-lg bg-sky-600 hover:bg-sky-700 text-white cursor-pointer" (click)="addExperience()">
+              + Add Company Role
+            </button>
+          </div>
+        </div>
+
+        @if (companyFormatError()) {
+          <div class="p-2.5 rounded-lg bg-red-50 border border-red-200 text-xs text-red-700 font-medium">
+            {{ companyFormatError() }}
+          </div>
+        }
+
+        <div class="space-y-4">
+          @for (exp of formData.experience; track trackByIndex($index); let expIdx = $index) {
+            <div class="border rounded-2xl overflow-hidden transition-all" [ngClass]="isExpExpanded(expIdx) ? 'border-sky-400 ring-2 ring-sky-500/10' : 'border-slate-200'">
+              <!-- Company Card Header -->
+              <div class="px-4 py-3 bg-slate-50 border-b border-slate-200 flex flex-wrap items-center justify-between gap-2">
+                <div class="flex items-center gap-2 min-w-0 cursor-pointer flex-1" (click)="toggleExp(expIdx)">
+                  <span class="text-xs text-slate-400 font-mono">{{ isExpExpanded(expIdx) ? '▼' : '▶' }}</span>
+                  <div class="truncate">
+                    <span class="font-bold text-slate-900 text-xs sm:text-sm">{{ exp.role || '(Role)' }}</span>
+                    <span class="text-slate-400"> at </span>
+                    <span class="text-sky-700 font-bold text-xs sm:text-sm">{{ exp.company || '(Company)' }}</span>
+                    @if (exp.period) {
+                      <span class="text-[11px] text-slate-500 ml-2">({{ exp.period }})</span>
+                    }
+                  </div>
+                </div>
+
+                <div class="flex items-center gap-1.5 shrink-0">
+                  <!-- Main AI Formatter Button for this Company Section -->
+                  <button
+                    type="button"
+                    class="px-2.5 py-1 text-[11px] font-bold rounded-lg bg-indigo-600 hover:bg-indigo-700 disabled:opacity-50 text-white flex items-center gap-1 shadow-xs cursor-pointer"
+                    [disabled]="isFormattingCompany(expIdx)"
+                    (click)="formatCompanySection(expIdx)"
+                    [attr.data-testid]="'format-company-btn-' + expIdx"
+                    title="AI Rewrite & Format entire company work section with Before/After confirmation"
+                  >
+                    @if (isFormattingCompany(expIdx)) {
+                      <span class="w-3 h-3 border-2 border-white/40 border-t-white rounded-full animate-spin"></span>
+                      <span>Formatting...</span>
+                    } @else {
+                      <span>✨ AI Format Section</span>
+                    }
+                  </button>
+                  <button type="button" class="p-1 text-slate-400 hover:text-slate-700 disabled:opacity-20" [disabled]="expIdx === 0" (click)="moveExperience(expIdx, 'up')">↑</button>
+                  <button type="button" class="p-1 text-slate-400 hover:text-slate-700 disabled:opacity-20" [disabled]="expIdx === formData.experience.length - 1" (click)="moveExperience(expIdx, 'down')">↓</button>
+                  <button type="button" class="px-2 py-1 text-xs font-semibold rounded border border-slate-300 bg-white hover:bg-slate-100 cursor-pointer" (click)="toggleExp(expIdx)">
+                    {{ isExpExpanded(expIdx) ? 'Collapse' : 'Edit' }}
+                  </button>
+                  <button type="button" class="p-1 text-red-500 hover:bg-red-50 rounded cursor-pointer" (click)="removeExperience(expIdx)">🗑️</button>
+                </div>
+              </div>
+
+              @if (isExpExpanded(expIdx)) {
+                <div class="p-4 space-y-4 bg-white">
+                  <!-- Before / After Company AI Formatter Confirmation Panel -->
+                  @if (getCompanyFormatProposal(expIdx); as proposal) {
+                    <div class="bg-amber-50/90 border-2 border-amber-300 rounded-xl p-4 space-y-3" [attr.data-testid]="'company-format-diff-' + expIdx">
+                      <div class="flex flex-wrap items-center justify-between gap-2">
+                        <div>
+                          <div class="text-xs font-extrabold text-amber-950">
+                            Review AI Company Formatter Changes — Confirm Before Applying
+                          </div>
+                          <div class="text-[11px] text-amber-800">
+                            {{ proposal.changes_summary }} &bull; Engine: <span class="font-mono">{{ proposal.provider }}</span>
+                          </div>
+                        </div>
+                        <div class="flex items-center gap-2">
+                          <button
+                            type="button"
+                            class="px-3 py-1 rounded-lg border border-slate-300 bg-white hover:bg-slate-50 text-slate-700 text-xs font-semibold cursor-pointer"
+                            (click)="discardCompanyFormat(expIdx)"
+                          >
+                            ✕ Discard
+                          </button>
+                          <button
+                            type="button"
+                            class="px-3.5 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold shadow-xs cursor-pointer"
+                            (click)="confirmCompanyFormat(expIdx)"
+                            [attr.data-testid]="'confirm-company-format-' + expIdx"
+                          >
+                            ✓ Confirm &amp; Apply Changes
+                          </button>
+                        </div>
+                      </div>
+
+                      @if (proposal.added_technologies.length > 0) {
+                        <div class="bg-white rounded-lg p-2.5 border border-amber-200 text-[11px]">
+                          <strong class="text-slate-700">Detected Company Stack Skills to Link:</strong>
+                          @for (tech of proposal.added_technologies; track tech) {
+                            <span class="ml-1.5 px-2 py-0.5 rounded bg-emerald-100 text-emerald-800 font-semibold">+ {{ tech }}</span>
+                          }
+                        </div>
+                      }
+
+                      <div class="space-y-2 max-h-96 overflow-y-auto pr-1">
+                        @for (row of proposal.diff_items; track trackByIndex($index); let dIdx = $index) {
+                          <div class="grid grid-cols-1 md:grid-cols-2 gap-2 bg-white p-2.5 rounded-lg border border-amber-200 text-[11.5px]">
+                            <div class="p-2 rounded bg-red-50/60 border border-red-100">
+                              <div class="text-[10px] font-bold uppercase text-red-700 mb-0.5">What It Was (#{{ dIdx + 1 }})</div>
+                              <div class="text-slate-700">{{ row.before || '(none)' }}</div>
+                            </div>
+                            <div class="p-2 rounded bg-emerald-50/60 border border-emerald-100">
+                              <div class="flex items-center justify-between mb-0.5">
+                                <span class="text-[10px] font-bold uppercase text-emerald-800">What Will Change</span>
+                                <span class="px-1.5 py-0.2 rounded text-[9px] font-bold uppercase bg-white border border-slate-200 text-slate-600">{{ row.status }}</span>
+                              </div>
+                              <div class="text-slate-900 font-medium">{{ row.after || '(merged / deduplicated)' }}</div>
+                            </div>
+                          </div>
+                        }
+                      </div>
+                    </div>
+                  }
+
+                  <!-- Basic Company Fields -->
+                  <div class="grid grid-cols-1 sm:grid-cols-4 gap-2.5">
+                    <div>
+                      <label class="block text-[11px] font-semibold text-slate-700 mb-1">Role</label>
+                      <input type="text" class="w-full px-2.5 py-1.5 text-xs bg-slate-50 border border-slate-300 rounded-lg" [(ngModel)]="exp.role" (ngModelChange)="markDirty()" />
+                    </div>
+                    <div>
+                      <label class="block text-[11px] font-semibold text-slate-700 mb-1">Company</label>
+                      <input type="text" class="w-full px-2.5 py-1.5 text-xs bg-slate-50 border border-slate-300 rounded-lg" [(ngModel)]="exp.company" (ngModelChange)="markDirty()" />
+                    </div>
+                    <div>
+                      <label class="block text-[11px] font-semibold text-slate-700 mb-1">Period</label>
+                      <input type="text" class="w-full px-2.5 py-1.5 text-xs bg-slate-50 border border-slate-300 rounded-lg" [(ngModel)]="exp.period" (ngModelChange)="markDirty()" />
+                    </div>
+                    <div>
+                      <label class="block text-[11px] font-semibold text-slate-700 mb-1">Location</label>
+                      <input type="text" class="w-full px-2.5 py-1.5 text-xs bg-slate-50 border border-slate-300 rounded-lg" [(ngModel)]="exp.location" (ngModelChange)="markDirty()" />
+                    </div>
+                  </div>
+
+                  <!-- Per-Company Skills & Auto-Filled Technical Tasks -->
+                  <div class="bg-indigo-50/50 border border-indigo-200/80 rounded-xl p-3 space-y-2.5">
+                    <div class="flex flex-wrap items-center justify-between gap-2">
+                      <span class="text-[11px] font-bold text-indigo-950 uppercase tracking-wide">
+                        Company Skills &amp; Linked Technical Tasks ({{ (exp.technologies || []).length }})
+                      </span>
+                      <span class="text-[11px] text-indigo-700">Enter a skill to auto-fill technical components &amp; tasks</span>
+                    </div>
+
+                    <div class="flex flex-wrap gap-1.5">
+                      @for (tech of exp.technologies || []; track tech) {
+                        <span class="inline-flex items-center gap-1 px-2 py-0.5 text-[11px] font-semibold rounded-md bg-white text-indigo-900 border border-indigo-200">
+                          <span>{{ tech }}</span>
+                          @if (!exp.skill_descriptions?.[tech]) {
+                            <button
+                              type="button"
+                              class="text-[10px] text-indigo-600 hover:text-indigo-900 underline cursor-pointer"
+                              (click)="autoFillCompanySkill(expIdx, tech)"
+                              title="Auto-fill technical components & task for this skill"
+                            >
+                              ✨ Fill
+                            </button>
+                          }
+                          <button type="button" class="text-slate-400 hover:text-red-600 cursor-pointer" (click)="removeCompanySkill(expIdx, tech)">×</button>
+                        </span>
+                      }
+                    </div>
+
+                    @if (getCompanySkillDescKeys(exp).length > 0) {
+                      <div class="space-y-1.5 pt-1">
+                        @for (skKey of getCompanySkillDescKeys(exp); track skKey) {
+                          <div class="bg-white border border-indigo-100 rounded-lg px-2.5 py-1.5 text-[11px] flex items-start gap-2">
+                            <span class="font-bold text-indigo-700 shrink-0">{{ skKey }}:</span>
+                            <span class="text-slate-700 flex-1">{{ exp.skill_descriptions?.[skKey] }}</span>
+                          </div>
+                        }
+                      </div>
+                    }
+
+                    <div class="flex flex-wrap items-center gap-2 pt-0.5">
+                      <input
+                        type="text"
+                        class="flex-1 min-w-[200px] px-2.5 py-1.5 text-xs bg-white border border-indigo-200 rounded-lg outline-none focus:border-indigo-500"
+                        placeholder="Add skill for this company (e.g. React, Module Federation, LangChain)..."
+                        [(ngModel)]="companySkillInputs[expIdx]"
+                        (keydown.enter)="$event.preventDefault(); autoFillCompanySkill(expIdx)"
+                      />
+                      <button
+                        type="button"
+                        class="px-2.5 py-1.5 text-[11px] font-semibold rounded-lg border border-slate-300 bg-white hover:bg-slate-50 text-slate-700 cursor-pointer"
+                        [disabled]="!companySkillInputs[expIdx]?.trim()"
+                        (click)="addCompanySkillManual(expIdx)"
+                      >
+                        + Add Skill Only
+                      </button>
+                      <button
+                        type="button"
+                        class="px-3 py-1.5 text-[11px] font-bold rounded-lg bg-indigo-600 hover:bg-indigo-700 disabled:opacity-40 text-white cursor-pointer"
+                        [disabled]="!companySkillInputs[expIdx]?.trim() || generatingCompanySkill() === expIdx"
+                        (click)="autoFillCompanySkill(expIdx)"
+                      >
+                        {{ generatingCompanySkill() === expIdx ? 'Generating...' : '✨ Auto-Fill Technical Components' }}
+                      </button>
+                    </div>
+
+                    @if (skillError()) {
+                      <div class="text-[11px] text-red-700 bg-red-50 border border-red-200 rounded-lg px-2.5 py-1.5">{{ skillError() }}</div>
+                    }
+
+                    @if ((skillTypoPrompt()?.targetExpIdx === expIdx && skillTypoPrompt()?.origin === 'company') || (skillProposal()?.targetExpIdx === expIdx && skillProposal()?.origin === 'company')) {
+                      <ng-container *ngTemplateOutlet="skillConfirmPanel"></ng-container>
+                    }
+                  </div>
+
+                  <!-- Achievements / Tasks List -->
+                  <div class="space-y-2">
+                    <div class="flex items-center justify-between">
+                      <label class="text-[11px] font-bold text-slate-700 uppercase">Achievements &amp; Tasks ({{ exp.highlights?.length || 0 }})</label>
+                      <button type="button" class="text-xs text-sky-600 hover:text-sky-800 font-bold cursor-pointer" (click)="addHighlight(expIdx)">+ Add Bullet Point</button>
+                    </div>
+
+                    @if (rephraseError()) {
+                      <div class="text-xs text-red-600 bg-red-50 border border-red-200 rounded-md px-2.5 py-1.5">{{ rephraseError() }}</div>
+                    }
+
+                    @for (h of exp.highlights; track trackByIndex($index); let hIdx = $index) {
+                      <div class="space-y-1.5">
+                        <div class="flex items-start gap-1.5">
+                          <span class="text-slate-400 text-xs font-mono pt-1.5 w-5 text-right shrink-0">{{ hIdx + 1 }}.</span>
+                          <textarea
+                            rows="2"
+                            class="flex-1 p-2 text-xs bg-slate-50 border border-slate-200 rounded-lg leading-relaxed"
+                            [(ngModel)]="exp.highlights[hIdx]"
+                            (ngModelChange)="markDirty()"
+                            [disabled]="isRephrasingBullet(expIdx, hIdx)"
+                          ></textarea>
+                          <div class="flex flex-col gap-0.5 shrink-0 pt-0.5">
+                            <button
+                              type="button"
+                              class="p-1 text-indigo-600 hover:bg-indigo-50 rounded cursor-pointer"
+                              [disabled]="!exp.highlights[hIdx]?.trim() || isRephrasingBullet(expIdx, hIdx)"
+                              (click)="rephraseHighlight(expIdx, hIdx)"
+                              title="AI Rewrite bullet (with confirmation)"
+                            >
+                              @if (isRephrasingBullet(expIdx, hIdx)) {
+                                <span class="w-3.5 h-3.5 border-2 border-indigo-200 border-t-indigo-600 rounded-full animate-spin inline-block"></span>
+                              } @else {
+                                ✨
+                              }
+                            </button>
+                            <button type="button" class="p-1 text-slate-400 hover:text-slate-700 text-[10px]" [disabled]="hIdx === 0" (click)="moveHighlight(expIdx, hIdx, 'up')">▲</button>
+                            <button type="button" class="p-1 text-slate-400 hover:text-slate-700 text-[10px]" [disabled]="hIdx === exp.highlights.length - 1" (click)="moveHighlight(expIdx, hIdx, 'down')">▼</button>
+                            <button type="button" class="p-1 text-red-400 hover:text-red-700 text-xs" (click)="removeHighlight(expIdx, hIdx)">✕</button>
+                          </div>
+                        </div>
+
+                        @if (getBulletProposal(expIdx, hIdx); as bp) {
+                          <div class="ml-6 p-2.5 bg-indigo-50 border border-indigo-200 rounded-lg text-[11px] space-y-1.5">
+                            <div class="grid grid-cols-1 md:grid-cols-2 gap-2">
+                              <div><strong class="text-red-700">Was:</strong> <span class="text-slate-600">{{ bp.before }}</span></div>
+                              <div><strong class="text-emerald-700">Will Become:</strong> <span class="text-slate-900 font-medium">{{ bp.after }}</span></div>
+                            </div>
+                            <div class="flex justify-end gap-2">
+                              <button type="button" class="px-2 py-0.5 rounded border border-slate-300 bg-white text-slate-600 font-semibold cursor-pointer" (click)="discardBulletProposal(expIdx, hIdx)">Discard</button>
+                              <button type="button" class="px-2.5 py-0.5 rounded bg-indigo-600 text-white font-bold cursor-pointer" (click)="confirmBulletProposal(expIdx, hIdx)">✓ Confirm</button>
+                            </div>
+                          </div>
+                        }
+                      </div>
+                    }
+                  </div>
+                </div>
+              }
+            </div>
+          }
+        </div>
+      </div>
+
+      <!-- Education & Projects -->
+      <div class="grid grid-cols-1 lg:grid-cols-2 gap-5">
+        <div class="bg-white p-4 rounded-2xl border border-slate-200 shadow-xs space-y-3">
+          <div class="flex items-center justify-between">
+            <span class="text-xs font-bold text-slate-800 uppercase tracking-wider">Education ({{ formData.education.length }})</span>
+            <button type="button" class="px-2.5 py-1 text-xs font-bold rounded-lg bg-sky-600 text-white cursor-pointer" (click)="addEducation()">+ Add Degree</button>
+          </div>
+          @for (edu of formData.education; track trackByIndex($index); let eduIdx = $index) {
+            <div class="p-2.5 bg-slate-50 border border-slate-200 rounded-xl space-y-1.5">
+              <div class="flex items-center gap-2">
+                <input type="text" class="flex-1 text-xs font-bold bg-white border border-slate-200 rounded px-2 py-1" placeholder="Degree" [(ngModel)]="edu.degree" (ngModelChange)="markDirty()" />
+                <button type="button" class="text-red-500 text-xs cursor-pointer" (click)="removeEducation(eduIdx)">🗑️</button>
+              </div>
+              <div class="grid grid-cols-2 gap-2">
+                <input type="text" class="text-xs bg-white border border-slate-200 rounded px-2 py-1" placeholder="Institution" [(ngModel)]="edu.institution" (ngModelChange)="markDirty()" />
+                <input type="text" class="text-xs bg-white border border-slate-200 rounded px-2 py-1" placeholder="Period" [(ngModel)]="edu.period" (ngModelChange)="markDirty()" />
+              </div>
+            </div>
+          }
+        </div>
+
+        <div class="bg-white p-4 rounded-2xl border border-slate-200 shadow-xs space-y-3">
+          <div class="flex items-center justify-between">
+            <span class="text-xs font-bold text-slate-800 uppercase tracking-wider">Projects ({{ formData.projects?.length || 0 }})</span>
+            <button type="button" class="px-2.5 py-1 text-xs font-bold rounded-lg bg-sky-600 text-white cursor-pointer" (click)="addProject()">+ Add Project</button>
+          </div>
+          @for (p of formData.projects; track trackByIndex($index); let pIdx = $index) {
+            <div class="p-2.5 bg-slate-50 border border-slate-200 rounded-xl space-y-1.5">
+              <div class="flex items-center gap-2">
+                <input type="text" class="flex-1 text-xs font-bold bg-white border border-slate-200 rounded px-2 py-1" placeholder="Project Name" [(ngModel)]="p.name" (ngModelChange)="markDirty()" />
+                <button type="button" class="text-red-500 text-xs cursor-pointer" (click)="removeProject(pIdx)">🗑️</button>
+              </div>
+              <textarea rows="2" class="w-full text-xs bg-white border border-slate-200 rounded p-2" placeholder="Project description..." [(ngModel)]="p.description" (ngModelChange)="markDirty()"></textarea>
+            </div>
+          }
+        </div>
+      </div>
+    </div>
+  }
+
+  <!-- TAB 2: New Skill & Technical Component Auto-Filler Tab -->
+  @if (editMode() === 'skills') {
+    <div class="space-y-5">
+      <!-- Interactive Skill-to-Component Generator -->
+      <div class="bg-white p-5 rounded-2xl border border-indigo-200 shadow-xs space-y-3">
+        <div>
+          <h3 class="text-sm font-extrabold text-slate-900 m-0">Skill-to-Technical Component Auto-Filler</h3>
+          <p class="text-xs text-slate-500 m-0 mt-0.5">
+            Enter a skill you worked with and choose the company. AI generates technical components and a crisp task description so tailored resumes automatically populate matching tasks.
+          </p>
+        </div>
+
+        @if (skillError()) {
+          <div class="p-2.5 rounded-lg bg-red-50 border border-red-200 text-xs text-red-700">{{ skillError() }}</div>
+        }
+
+        <div class="grid grid-cols-1 md:grid-cols-12 gap-3 items-end">
+          <div class="md:col-span-5">
+            <label class="block text-xs font-semibold text-slate-700 mb-1">Skill / Technology</label>
+            <input
+              type="text"
+              class="w-full px-3 py-2 text-xs bg-slate-50 border border-slate-300 rounded-xl outline-none focus:border-indigo-500"
+              placeholder="e.g. Module Federation, React, Streaming UI, LangChain..."
+              [ngModel]="skillTabInput()"
+              (ngModelChange)="skillTabInput.set($event)"
+              (keydown.enter)="$event.preventDefault(); autoFillFromSkillTab()"
+              data-testid="skill-tab-input"
+            />
+          </div>
+          <div class="md:col-span-4">
+            <label class="block text-xs font-semibold text-slate-700 mb-1">Company Worked On</label>
+            <select
+              class="w-full px-3 py-2 text-xs bg-slate-50 border border-slate-300 rounded-xl outline-none focus:border-indigo-500"
+              [ngModel]="skillTabTargetCompanyIdx()"
+              (ngModelChange)="skillTabTargetCompanyIdx.set(+$event)"
+            >
+              @for (exp of formData.experience; track trackByIndex($index); let idx = $index) {
+                <option [value]="idx">{{ exp.company || '(Company)' }} — {{ exp.role }}</option>
+              }
+            </select>
+          </div>
+          <div class="md:col-span-3 flex gap-1.5">
+            <button
+              type="button"
+              class="flex-1 py-2 px-3 rounded-xl bg-indigo-600 hover:bg-indigo-700 disabled:opacity-40 text-white text-xs font-bold shadow-xs cursor-pointer"
+              [disabled]="!skillTabInput().trim() || isGeneratingSkillTab() || formData.experience.length === 0"
+              (click)="autoFillFromSkillTab()"
+              data-testid="skill-tab-autofill-btn"
+            >
+              {{ isGeneratingSkillTab() ? 'Generating...' : '✨ Auto-Fill' }}
+            </button>
+            <button
+              type="button"
+              class="py-2 px-2.5 rounded-xl border border-indigo-300 bg-indigo-50 hover:bg-indigo-100 disabled:opacity-40 text-indigo-800 text-xs font-bold cursor-pointer"
+              [disabled]="!skillTabInput().trim() || isGeneratingSkillTab() || formData.experience.length === 0"
+              (click)="autoFillFromSkillTab(undefined, false, true)"
+              title="Run Chrome/Playwright browser web search before filling technical components"
+              data-testid="skill-tab-browser-research-btn"
+            >
+              🌐 Chrome Search
+            </button>
+          </div>
+        </div>
+
+        @if (skillTypoPrompt()?.origin === 'skills_tab' || skillProposal()?.origin === 'skills_tab') {
+          <ng-container *ngTemplateOutlet="skillConfirmPanel"></ng-container>
+        }
+      </div>
+
+      <!-- Company Skill Matrix -->
+      <div class="bg-white p-5 rounded-2xl border border-slate-200 shadow-xs space-y-3">
+        <div class="text-xs font-bold text-slate-800 uppercase tracking-wider">Per-Company Skills &amp; Stored Technical Descriptions</div>
+        <div class="space-y-3">
+          @for (exp of formData.experience; track trackByIndex($index); let expIdx = $index) {
+            <div class="p-3.5 rounded-xl bg-slate-50 border border-slate-200 space-y-2">
+              <div class="flex items-center justify-between">
+                <div class="text-xs font-bold text-slate-900">{{ exp.company }} <span class="text-slate-500 font-normal">({{ exp.role }})</span></div>
+                <span class="text-[11px] font-mono text-slate-500">{{ (exp.technologies || []).length }} skills</span>
+              </div>
+              <div class="flex flex-wrap gap-1.5">
+                @for (t of exp.technologies || []; track t) {
+                  <span class="px-2 py-0.5 text-[11px] font-medium bg-white border border-slate-200 rounded-md text-slate-800">{{ t }}</span>
+                }
+                @if (!(exp.technologies || []).length) {
+                  <span class="text-[11px] text-slate-400 italic">No company-level skills linked yet — use Auto-Fill above or AI Format Section.</span>
+                }
+              </div>
+              @for (skKey of getCompanySkillDescKeys(exp); track skKey) {
+                <div class="text-[11px] bg-white border border-indigo-100 rounded-lg px-2.5 py-1.5">
+                  <strong class="text-indigo-700">{{ skKey }}:</strong> {{ exp.skill_descriptions?.[skKey] }}
+                </div>
+              }
+            </div>
+          }
+        </div>
+      </div>
+
+      <!-- Global Verified Skills Taxonomy -->
+      <div class="bg-white p-5 rounded-2xl border border-slate-200 shadow-xs space-y-3">
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <span class="text-xs font-bold text-slate-800 uppercase tracking-wider">Global Verified Skills Taxonomy ({{ skillCategories.length }})</span>
+          <div class="flex items-center gap-1.5">
+            <input type="text" class="px-2.5 py-1 text-xs bg-slate-50 border border-slate-300 rounded-lg" placeholder="New category..." [(ngModel)]="newCategoryName" (keydown.enter)="$event.preventDefault(); addSkillCategory()" />
+            <button type="button" class="px-2.5 py-1 text-xs font-bold rounded-lg bg-sky-600 text-white cursor-pointer" [disabled]="!newCategoryName.trim()" (click)="addSkillCategory()">+ Add Category</button>
+          </div>
+        </div>
+        <div class="grid grid-cols-1 md:grid-cols-2 gap-3">
+          @for (cat of skillCategories; track cat) {
+            <div class="p-3 rounded-xl bg-slate-50 border border-slate-200 space-y-2">
+              <div class="flex items-center justify-between gap-2">
+                <input type="text" class="text-xs font-bold text-sky-800 bg-white border border-slate-200 rounded px-2 py-0.5 flex-1" [value]="cat" (blur)="renameSkillCategory(cat, $event)" />
+                <button type="button" class="text-red-500 text-xs cursor-pointer" (click)="removeSkillCategory(cat)">🗑️</button>
+              </div>
+              <div class="flex flex-wrap gap-1.5">
+                @for (skill of formData.skills[cat]; track trackByIndex($index); let sIdx = $index) {
+                  @if (editingSkill?.category === cat && editingSkill?.index === sIdx) {
+                    <input type="text" class="px-2 py-0.5 text-[11px] bg-white rounded border border-sky-500 w-32" [(ngModel)]="editingSkill!.value" (blur)="commitEditSkill()" (keydown.enter)="$event.preventDefault(); commitEditSkill()" />
+                  } @else {
+                    <span class="inline-flex items-center gap-1 px-2 py-0.5 text-[11px] bg-white border border-slate-200 rounded-md">
+                      <span class="cursor-pointer hover:text-sky-700" (click)="startEditSkill(cat, sIdx)">{{ skill }}</span>
+                      <button type="button" class="text-slate-400 hover:text-red-600" (click)="removeSkillFromCategory(cat, sIdx)">×</button>
+                    </span>
+                  }
+                }
+              </div>
+              <div class="flex gap-1.5">
+                <input type="text" class="flex-1 px-2 py-1 text-[11px] bg-white border border-slate-200 rounded-md" placeholder="Add comma-separated skills..." [(ngModel)]="newSkillInputs[cat]" (keydown.enter)="$event.preventDefault(); addSkillToCategory(cat)" />
+                <button type="button" class="px-2.5 py-1 text-[11px] font-semibold bg-sky-50 text-sky-700 border border-sky-200 rounded-md cursor-pointer" (click)="addSkillToCategory(cat)">+ Add</button>
+              </div>
+            </div>
+          }
+        </div>
+      </div>
+    </div>
+  }
+
+  <!-- TAB 3: Raw Knowledge Base -->
+  @if (editMode() === 'raw') {
+    <div class="bg-white p-5 rounded-2xl border border-slate-200 shadow-xs space-y-3">
+      <div class="flex items-center justify-between text-xs text-slate-600">
+        <strong>Raw Verbatim Resume Text</strong>
+        <span class="font-mono">{{ rawTextWordCount }} words &bull; {{ rawTextCharCount }} chars</span>
+      </div>
+      <textarea rows="18" class="w-full p-3.5 font-mono text-xs bg-slate-50 border border-slate-300 rounded-xl" [(ngModel)]="formData.raw_text" (ngModelChange)="markDirty()"></textarea>
+    </div>
+  }
+
+  <!-- TAB 4: JSON Schema -->
+  @if (editMode() === 'json') {
+    <div class="bg-white p-5 rounded-2xl border border-slate-200 shadow-xs space-y-3">
+      <textarea rows="20" class="w-full p-3.5 font-mono text-xs bg-slate-50 border border-slate-300 rounded-xl" [(ngModel)]="rawJson" (ngModelChange)="markDirty()"></textarea>
+      @if (jsonError()) {
+        <div class="p-2.5 rounded-lg bg-red-50 border border-red-200 text-xs text-red-700 font-semibold">{{ jsonError() }}</div>
+      }
+    </div>
+  }
+</div>

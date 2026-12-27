@@ -21,15 +21,15 @@ public enum JobKeywordExtractor {
         "Python", "FastAPI", "Node.js", "Fastify", "Prisma", "tRPC", "REST APIs", "GraphQL", "LangChain", "LangGraph",
         "RAG", "Embeddings", "Streaming", "State Management", "NgRx", "Redux", "Cypress", "Playwright", "Vitest", "Karma", "Jest",
         "Docker", "Docker Compose", "Linux", "Kubernetes", "CI/CD", "Azure", "AWS", "GCP", "Google Cloud", "Webpack", "Vite", "Turborepo",
-        "Accessibility", "WCAG", "Performance", "Web Vitals", "Optimization", "SaaS",
+        "Accessibility", "WCAG", "Performance", "Web Vitals", "Optimization", "SaaS", "Figma",
         "Tailwind", "SCSS", "HTML5", "CSS3", "Git",
         // Core Web & API Standards
         "AJAX", "JSON", "HTML", "CSS", "RESTful APIs", "REST API Integration", "Web Services", "Web Services Platforms",
-        "Responsive Web Design", "Cross-browser Compatibility", "DOM", "Angular 21+", "Angular 20+",
+        "Responsive Design", "Responsive Web Design", "Cross-browser Compatibility", "DOM", "Angular 21+", "Angular 20+",
         // Testing & Quality
         "Unit Testing", "Test Automation", "TDD", "Integration Testing", "E2E Testing",
         // Methodologies & Engineering Practices
-        "Agile", "Scrum", "Agile (Scrum)", "Code Reviews", "Work Estimation", "Program Planning",
+        "Agile", "Scrum", "Agile (Scrum)", "Code Reviews", "Work Estimation", "Program Planning", "Mentoring",
         // Architecture & Computer Science Fundamentals
         "Data Structures", "Algorithms", "Design Patterns", "High Level Design", "Low Level Design",
         "Object-Oriented Programming", "OOP", "Reusable Components", "Reusable Component Design",
@@ -72,12 +72,31 @@ public enum JobKeywordExtractor {
             }
         }
 
-        // Specific domain concepts with variations (Data Visualization)
+        // Specific domain concepts & noisy job-board copy variations (e.g., "reacta ngular oops J avascript", "end to end")
         if let vizRegex = try? NSRegularExpression(pattern: "\\bdata[- ](?:driven\\s+)?visualizations?\\b|\\bvisualizations?\\b", options: [.caseInsensitive]) {
             let range = NSRange(lowerJob.startIndex..., in: lowerJob)
             if vizRegex.firstMatch(in: lowerJob, options: [], range: range) != nil {
                 if !foundTech.contains(where: { $0.lowercased().contains("data visualization") }) {
                     foundTech.append("Data Visualization")
+                }
+            }
+        }
+        let noisyAliases: [(pattern: String, canonical: String)] = [
+            ("\\breact(?:a)?\\b", "React"),
+            ("(?:\\b|a)\\s*ngular\\b", "Angular"),
+            ("\\boops?\\b", "OOP"),
+            ("\\bj\\s*avascript\\b", "JavaScript"),
+            ("\\b(?:end[- ]to[- ]end|e2e)\\b", "E2E Testing"),
+            ("(?:\\btest[^\\.\\n]{0,40}\\bunit\\b|\\bunit\\b[^\\.\\n]{0,40}\\btest)", "Unit Testing"),
+            ("\\bmentor(?:ing)?\\b", "Mentoring")
+        ]
+        for alias in noisyAliases {
+            if let rx = try? NSRegularExpression(pattern: alias.pattern, options: [.caseInsensitive]) {
+                let range = NSRange(lowerJob.startIndex..., in: lowerJob)
+                if rx.firstMatch(in: lowerJob, options: [], range: range) != nil {
+                    if !foundTech.contains(where: { $0.caseInsensitiveCompare(alias.canonical) == .orderedSame }) {
+                        foundTech.append(alias.canonical)
+                    }
                 }
             }
         }
@@ -248,6 +267,17 @@ public enum JobKeywordExtractor {
             }
         }
 
+        // Priority 0e: "Who are we?<Company> is ..." or "<Company> is India's leading..."
+        if company == nil {
+            if let whoRegex = try? NSRegularExpression(pattern: "(?:Who are we\\??|About us\\??)\\s*([A-Z][A-Za-z0-9&\\.\\-]{2,35})\\s+is\\b") {
+                let range = NSRange(jobText.startIndex..., in: jobText)
+                if let match = whoRegex.firstMatch(in: jobText, range: range), match.numberOfRanges > 1,
+                   let r = Range(match.range(at: 1), in: jobText) {
+                    company = String(jobText[r]).trimmingCharacters(in: .whitespacesAndNewlines)
+                }
+            }
+        }
+
         // Priority 1: "About <Company>", "Careers at <Company>"
         if company == nil {
             if let aboutRegex = try? NSRegularExpression(pattern: "\\b(?:About|Life at|Careers at|Welcome to)\\s+([A-Z][A-Za-z0-9\\.\\s&]+?)(?:\\s*(?:\\n|—|–|-|\\||,|\\.|\\:|$))") {
@@ -344,12 +374,22 @@ public enum JobKeywordExtractor {
         }
 
         if role == nil || role?.isEmpty == true {
-            for line in lines {
-                let cleanL = line.trimmingCharacters(in: CharacterSet(charactersIn: "—–-|:•,; \t\n"))
+            var normalizedHead = String(jobText.prefix(600))
+            if let camelRx = try? NSRegularExpression(pattern: "([a-z])([A-Z])") {
+                normalizedHead = camelRx.stringByReplacingMatches(in: normalizedHead, range: NSRange(normalizedHead.startIndex..., in: normalizedHead), withTemplate: "$1 $2")
+            }
+            normalizedHead = normalizedHead
+                .replacingOccurrences(of: "(?i)\\bfronetend\\b|\\bfrontned\\b", with: "Frontend", options: .regularExpression)
+                .replacingOccurrences(of: "(?i)\\bjob\\s*id\\b[^\\n]*", with: "", options: .regularExpression)
+
+            for line in normalizedHead.components(separatedBy: .newlines).prefix(6) {
+                let cleanL = line
+                    .replacingOccurrences(of: "(?i)\\bposted\\s+\\d+.*$|\\b\\d+\\s*y\\s*[-–]\\s*\\d+\\s*y.*$", with: "", options: .regularExpression)
+                    .trimmingCharacters(in: CharacterSet(charactersIn: "—–-|:•,; \t\n"))
                 if cleanL.isEmpty { continue }
                 let lLow = cleanL.lowercased()
-                if (lLow.contains("engineer") || lLow.contains("developer") || lLow.contains("architect") || lLow.contains("lead")) && cleanL.split(separator: " ").count <= 5 {
-                    role = cleanL
+                if (lLow.contains("engineer") || lLow.contains("developer") || lLow.contains("architect") || lLow.contains("lead")) && cleanL.split(separator: " ").count <= 6 {
+                    role = cleanL.replacingOccurrences(of: "\\s*[-–—]\\s*", with: " - ", options: .regularExpression)
                     break
                 }
                 if lLow.hasSuffix("angular") || lLow.hasSuffix("react") {
@@ -359,10 +399,13 @@ public enum JobKeywordExtractor {
             }
 
             if role == nil {
-                if let roleRegex = try? NSRegularExpression(pattern: "((?:Senior|Staff|Lead|Principal|Junior|Medior|Mid|Head of)?\\s*(?:Frontend|Front-end|Backend|Back-end|Full\\s*Stack|Software|UI/UX|UI|Web|Platform|Embedded|Firmware|Mobile|iOS|Android|DevOps|Systems)\\s*(?:Angular|React|Vue)?\\s*(?:Engineer|Developer|Architect|Lead|Ontwikkelaar)(?:\\s*(?:Angular|React|Vue))?)", options: [.caseInsensitive]) {
-                    let range = NSRange(jobText.startIndex..., in: jobText)
-                    if let match = roleRegex.firstMatch(in: jobText, range: range), let r = Range(match.range(at: 1), in: jobText) {
-                        role = String(jobText[r]).trimmingCharacters(in: .whitespacesAndNewlines)
+                let searchStr = normalizedHead + "\n" + jobText
+                if let roleRegex = try? NSRegularExpression(pattern: "((?:Technical|Tech|Engineering)\\s+Lead\\s*[-–—:]\\s*(?:Frontend|Front-end|Backend|Back-end|Full\\s*Stack|UI|Web|Mobile|Platform)|(?:Senior|Staff|Lead|Principal|Junior|Mid|Head of)?\\s*(?:Frontend|Front-end|Backend|Back-end|Full\\s*Stack|Software|UI/UX|UI|Web|Platform|Embedded|Firmware|Mobile|iOS|Android|DevOps|Systems)\\s*(?:Angular|React|Vue)?\\s*(?:Engineer|Developer|Architect|Lead|Ontwikkelaar)(?:\\s*(?:Angular|React|Vue))?)", options: [.caseInsensitive]) {
+                    let range = NSRange(searchStr.startIndex..., in: searchStr)
+                    if let match = roleRegex.firstMatch(in: searchStr, range: range), let r = Range(match.range(at: 1), in: searchStr) {
+                        role = String(searchStr[r])
+                            .replacingOccurrences(of: "\\s*[-–—]\\s*", with: " - ", options: .regularExpression)
+                            .trimmingCharacters(in: .whitespacesAndNewlines)
                     }
                 }
             }

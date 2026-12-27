@@ -16,7 +16,8 @@ import os
 import uvicorn
 
 if __name__ == "__main__":
+    host = os.getenv("HOST", "127.0.0.1")
     port = int(os.getenv("PORT", "8000"))
     reload = os.getenv("ENV", "production").lower() != "production" and os.getenv("RELOAD", "false").lower() == "true"
-    print(f"🚀 Starting AI Resume Generator Engine on http://0.0.0.0:{port}")
-    uvicorn.run("backend.app.main:app", host="0.0.0.0", port=port, reload=reload)
+    print(f"🚀 Starting AI Resume Generator Engine on http://{host}:{port}")
+    uvicorn.run("backend.app.main:app", host=host, port=port, reload=reload)

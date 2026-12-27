@@ -275,7 +275,7 @@ public enum HTMLTemplateEngine {
           <meta name="viewport" content="width=device-width, initial-scale=1.0">
           <title>\(escapeHTML(resume.name)) - Resume</title>
           <style>
-            @page { size: letter portrait; margin: 9mm 10mm; }
+            @page { size: letter portrait; margin: 12mm 14mm; }
             * { box-sizing: border-box; margin: 0; padding: 0; }
             body {
               font-family: \(config.fontFamily);
@@ -298,19 +298,19 @@ public enum HTMLTemplateEngine {
               text-transform: uppercase; letter-spacing: 0.7px;
               border-bottom: 1.5px solid \(config.accentColor); padding-bottom: 2px; margin-bottom: 7px;
             }
-            .summary-text { font-size: 9.2pt; line-height: 1.38; color: #334155; }
-            .exp-item { margin-bottom: 9px; padding-bottom: 7px; border-bottom: 1px dashed #cbd5e1; page-break-inside: avoid; }
+            .summary-text { font-size: 9.8pt; line-height: 1.46; color: #334155; }
+            .exp-item { margin-bottom: 11px; padding-bottom: 9px; border-bottom: 1px dashed #cbd5e1; page-break-inside: avoid; }
             .exp-item:last-child { border-bottom: none; padding-bottom: 0; }
-            .exp-role { font-weight: 700; font-size: 10pt; color: #0f172a; }
-            .exp-company { font-weight: 600; font-size: 9pt; color: \(config.accentColor); }
-            .exp-meta { font-size: 8pt; color: #64748b; margin: 1px 0 4px 0; }
-            .exp-bullets { margin-left: 15px; }
-            .exp-bullets li { margin-bottom: 2.5px; font-size: 9pt; }
-            .skills-grid { display: flex; flex-wrap: wrap; gap: 4px; }
+            .exp-role { font-weight: 700; font-size: 10.5pt; color: #0f172a; }
+            .exp-company { font-weight: 600; font-size: 9.5pt; color: \(config.accentColor); }
+            .exp-meta { font-size: 8.6pt; color: #64748b; margin: 2px 0 5px 0; }
+            .exp-bullets { margin-left: 16px; }
+            .exp-bullets li { margin-bottom: 3.5px; font-size: 9.6pt; line-height: 1.45; }
+            .skills-grid { display: flex; flex-wrap: wrap; gap: 4.5px; }
             .skill-pill {
               display: inline-block; background: #f8fafc; color: #1e293b;
               border: 1px solid #cbd5e1; border-radius: 4px;
-              padding: 2px 6px; font-size: 7.8pt; font-weight: 500;
+              padding: 2.5px 7px; font-size: 8.4pt; font-weight: 500;
             }
             .side-entry { margin-bottom: 7px; }
             .side-entry-title { font-weight: 700; font-size: 8.8pt; color: #0f172a; }

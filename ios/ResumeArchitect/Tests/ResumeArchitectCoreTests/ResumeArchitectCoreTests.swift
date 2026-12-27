@@ -107,4 +107,40 @@ final class ResumeArchitectCoreTests: XCTestCase {
         XCTAssertGreaterThanOrEqual(audit.matchScore, 60)
         XCTAssertGreaterThanOrEqual(milestones.count, 3)
     }
+
+    func testMyntraTechnicalLeadFrontendExtractionAndJammedSkills() {
+        let myntraJD = """
+        Technical Lead- FronetendJob ID 6187376008Bangalore, Karnataka, India6Y - 9YPosted 4 days ago ApplyAbout the CompanySimilar JobsWho are we?Myntra is India's leading fashion and lifestyle platform.
+        Own the test strategy across layers (unit, contract, end to end). Mentor junior engineers.
+        Deep understanding of responsive design, state management, and accessibility.
+        Required Skills reacta ngular oops UI J avascript Typescript
+        """
+        let meta = JobKeywordExtractor.extract(jobText: myntraJD)
+        XCTAssertEqual(meta.targetCompany, "Myntra")
+        XCTAssertEqual(meta.targetRole, "Technical Lead - Frontend")
+        let kwsLow = Set(meta.keywords.map { $0.lowercased() })
+        for expected in ["react", "angular", "oop", "javascript", "typescript", "responsive design", "unit testing", "e2e testing", "mentoring"] {
+            XCTAssertTrue(kwsLow.contains(expected), "Missing \(expected) in \(kwsLow)")
+        }
+    }
+
+    func testMyntraAlignmentRetainsVerifiedReactBulletsUnderOnePage() async {
+        var base = ProfileStore.shared.currentProfile
+        if !base.experience.isEmpty {
+            base.experience[0].highlights.append(
+                "Designed scalable React frontend architectures using functional components, React Hooks, and TypeScript, emphasizing component reusability and maintainability."
+            )
+        }
+        let (aligned, _, _, _) = await LocalSLMInference.runAlignmentPipeline(
+            base: base,
+            targetRole: "Technical Lead - Frontend",
+            company: "Myntra",
+            keywords: ["React", "Angular", "TypeScript", "JavaScript", "Playwright", "Unit Testing"],
+            documentType: "resume",
+            strictOnePage: true
+        )
+        let role0Highlights = aligned.experience.first?.highlights ?? []
+        XCTAssertTrue(role0Highlights.contains(where: { $0.lowercased().contains("react") }), "Expected React bullet in role0 highlights: \(role0Highlights)")
+        XCTAssertTrue((aligned.tagline ?? "").contains("React"))
+    }
 }

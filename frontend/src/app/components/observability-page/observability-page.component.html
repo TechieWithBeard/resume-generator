@@ -1,0 +1,343 @@
+<div class="max-w-6xl mx-auto px-4 sm:px-6 py-6 space-y-5">
+  <!-- Top Bar -->
+  <div class="bg-white border border-slate-200 rounded-2xl p-4 sm:p-5 shadow-xs flex flex-wrap items-center justify-between gap-4">
+    <div class="flex items-center gap-3">
+      <button
+        type="button"
+        class="px-3 py-1.5 rounded-lg border border-slate-300 bg-slate-50 hover:bg-slate-100 text-slate-700 text-xs font-semibold cursor-pointer"
+        (click)="goBack()"
+      >
+        ← Back to Resume Studio
+      </button>
+      <div>
+        <div class="flex items-center gap-2">
+          <span class="text-lg">📊</span>
+          <h2 class="text-base sm:text-lg font-extrabold text-slate-900 m-0">
+            AI Telemetry, Chrome/Web Trace &amp; Content Safety
+          </h2>
+          <span class="px-2 py-0.5 text-[10px] font-bold rounded-full bg-violet-100 text-violet-800 border border-violet-200">
+            Live Telemetry
+          </span>
+        </div>
+        <p class="text-xs text-slate-500 m-0 mt-0.5">
+          Tracks LLM token usage, every Chrome/web lookup input &amp; output, and mandatory profanity/explicit content screening on every output.
+        </p>
+      </div>
+    </div>
+
+    <div class="flex items-center gap-2">
+      <button
+        type="button"
+        class="px-3 py-1.5 rounded-lg border border-slate-300 bg-white hover:bg-slate-50 text-slate-700 text-xs font-semibold cursor-pointer"
+        (click)="refresh()"
+      >
+        ↻ Refresh
+      </button>
+      <button
+        type="button"
+        class="px-3 py-1.5 rounded-lg border border-red-200 bg-red-50 hover:bg-red-100 text-red-700 text-xs font-semibold cursor-pointer"
+        (click)="clearLogs()"
+        [disabled]="executions().length === 0 && webTraces().length === 0 && screeningLogs().length === 0"
+      >
+        🗑️ Clear All Logs
+      </button>
+    </div>
+  </div>
+
+  <!-- Summary Cards -->
+  <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+    <div class="bg-white border border-violet-200 rounded-2xl p-4 shadow-xs">
+      <div class="text-[11px] font-bold uppercase text-violet-700">LLM Tokens Consumed</div>
+      <div class="text-2xl font-black text-slate-900 mt-1" data-testid="obs-cumulative-tokens">
+        {{ (summary()?.total_tokens || 0) | number }}
+      </div>
+      <div class="text-[11px] text-slate-500 mt-1" data-testid="obs-last-total-tokens">
+        Last: {{ (lastExec()?.total_tokens || 0) | number }} &bull; Avg: {{ (summary()?.avg_tokens_per_llm_run || 0) | number }}
+      </div>
+    </div>
+
+    <div class="bg-white border border-sky-200 rounded-2xl p-4 shadow-xs">
+      <div class="text-[11px] font-bold uppercase text-sky-700">Chrome / Web Data Lookups</div>
+      <div class="text-2xl font-black text-slate-900 mt-1" data-testid="obs-web-trace-count">
+        {{ summary()?.total_web_traces || 0 }}
+      </div>
+      <div class="text-[11px] text-slate-500 mt-1">
+        Playwright Chrome: {{ summary()?.chrome_web_traces || 0 }} &bull; Fallbacks: {{ (summary()?.total_web_traces || 0) - (summary()?.chrome_web_traces || 0) }}
+      </div>
+    </div>
+
+    <div class="bg-white border border-emerald-200 rounded-2xl p-4 shadow-xs">
+      <div class="text-[11px] font-bold uppercase text-emerald-700">Content Safety Screening</div>
+      <div class="text-2xl font-black text-slate-900 mt-1" data-testid="obs-safety-count">
+        {{ summary()?.total_screenings || 0 }} <span class="text-xs font-semibold text-emerald-700">({{ summary()?.safety_pass_rate ?? 100 }}% clean)</span>
+      </div>
+      <div class="text-[11px] text-slate-500 mt-1">
+        Flagged / Sanitized: {{ summary()?.safety_flagged_count || 0 }}
+      </div>
+    </div>
+
+    <div class="bg-white border border-slate-200 rounded-2xl p-4 shadow-xs">
+      <div class="text-[11px] font-bold uppercase text-slate-500">Total AI Executions</div>
+      <div class="text-2xl font-black text-slate-900 mt-1">
+        {{ summary()?.total_executions || 0 }}
+      </div>
+      <div class="text-[11px] text-slate-500 mt-1 truncate">
+        @if (lastExec()) {
+          Latest: {{ formatOp(lastExec()!.operation) }} &bull; {{ lastExec()!.model }}
+        } @else {
+          Ready to trace
+        }
+      </div>
+    </div>
+  </div>
+
+  <!-- Filter Tabs -->
+  <div class="flex flex-wrap items-center gap-2">
+    <button
+      type="button"
+      class="px-3 py-1.5 rounded-lg text-xs font-bold border transition-colors cursor-pointer"
+      [ngClass]="activeTab() === 'all' ? 'bg-slate-900 text-white border-slate-900' : 'bg-white text-slate-700 border-slate-200 hover:bg-slate-50'"
+      (click)="activeTab.set('all')"
+    >
+      All Telemetry
+    </button>
+    <button
+      type="button"
+      class="px-3 py-1.5 rounded-lg text-xs font-bold border transition-colors cursor-pointer"
+      [ngClass]="activeTab() === 'web' ? 'bg-sky-700 text-white border-sky-700' : 'bg-white text-slate-700 border-slate-200 hover:bg-slate-50'"
+      (click)="activeTab.set('web')"
+    >
+      🌐 Chrome / Web I&amp;O ({{ webTraces().length }})
+    </button>
+    <button
+      type="button"
+      class="px-3 py-1.5 rounded-lg text-xs font-bold border transition-colors cursor-pointer"
+      [ngClass]="activeTab() === 'safety' ? 'bg-emerald-700 text-white border-emerald-700' : 'bg-white text-slate-700 border-slate-200 hover:bg-slate-50'"
+      (click)="activeTab.set('safety')"
+    >
+      🛡️ Safety Agent ({{ screeningLogs().length }})
+    </button>
+    <button
+      type="button"
+      class="px-3 py-1.5 rounded-lg text-xs font-bold border transition-colors cursor-pointer"
+      [ngClass]="activeTab() === 'tokens' ? 'bg-violet-700 text-white border-violet-700' : 'bg-white text-slate-700 border-slate-200 hover:bg-slate-50'"
+      (click)="activeTab.set('tokens')"
+    >
+      📊 LLM Tokens ({{ executions().length }})
+    </button>
+  </div>
+
+  <!-- 1. Chrome / Web Input & Output Trace -->
+  @if (activeTab() === 'all' || activeTab() === 'web') {
+    <div class="bg-white border border-sky-200 rounded-2xl shadow-xs overflow-hidden">
+      <div class="px-5 py-3.5 border-b border-sky-100 bg-sky-50/60 flex items-center justify-between">
+        <span class="text-xs font-bold text-sky-900 uppercase tracking-wider">🌐 Chrome / Web Data Input &amp; Output Trace</span>
+        <span class="text-[11px] text-sky-700 font-mono">{{ webTraces().length }} web call(s)</span>
+      </div>
+
+      @if (webTraces().length === 0) {
+        <div class="p-8 text-center text-xs text-slate-500">
+          No Chrome or web search lookups recorded yet. Auto-fill a skill or generate a tailored resume to inspect exact web inputs &amp; outputs.
+        </div>
+      } @else {
+        <div class="divide-y divide-slate-100">
+          @for (trace of webTraces(); track trace.id) {
+            <div class="p-4 space-y-2.5 hover:bg-slate-50/60">
+              <div class="flex flex-wrap items-center justify-between gap-2">
+                <div class="flex flex-wrap items-center gap-2">
+                  <span class="px-2 py-0.5 rounded text-[11px] font-bold bg-sky-100 text-sky-900 border border-sky-200 font-mono">
+                    {{ trace.engine }}
+                  </span>
+                  <span class="px-2 py-0.5 rounded text-[11px] font-semibold bg-slate-100 text-slate-700">
+                    {{ formatOp(trace.operation) }}
+                  </span>
+                  @if (trace.content_safety) {
+                    <span
+                      class="px-2 py-0.5 rounded text-[10px] font-bold border"
+                      [ngClass]="trace.content_safety.passed ? 'bg-emerald-50 text-emerald-700 border-emerald-200' : 'bg-amber-50 text-amber-800 border-amber-200'"
+                    >
+                      🛡️ {{ trace.content_safety.passed ? 'CLEAN' : (trace.content_safety.action | uppercase) }}
+                    </span>
+                  }
+                  <span class="text-[11px] text-slate-400">{{ formatTime(trace.timestamp) }} &bull; {{ trace.duration_ms }} ms</span>
+                </div>
+                <button
+                  type="button"
+                  class="text-[11px] font-semibold text-sky-700 hover:underline cursor-pointer"
+                  (click)="toggleTraceDetails(trace.id)"
+                >
+                  {{ expandedTraceId() === trace.id ? 'Hide Raw Preview ▲' : 'Show Full Output ▼' }}
+                </button>
+              </div>
+
+              <div class="grid grid-cols-1 lg:grid-cols-2 gap-3 text-xs">
+                <!-- Input Box -->
+                <div class="bg-slate-50 border border-slate-200 rounded-xl p-3 space-y-1">
+                  <div class="text-[10px] font-bold uppercase text-slate-500">Input Sent to Web / Chrome</div>
+                  <div class="font-mono text-[11px] text-slate-800 break-words">
+                    <span class="font-bold">Query:</span> {{ trace.input.query || '—' }}
+                  </div>
+                  @if (trace.input.url) {
+                    <div class="font-mono text-[11px] text-sky-700 break-all">
+                      <span class="font-bold text-slate-700">URL:</span> {{ trace.input.url }}
+                    </div>
+                  }
+                  <div class="text-[11px] text-slate-600">
+                    Mode: <span class="font-mono">{{ trace.input.mode }}</span>
+                    @if (trace.input.role) { &bull; Role: {{ trace.input.role }} }
+                    @if (trace.input.company) { &bull; Company: {{ trace.input.company }} }
+                  </div>
+                </div>
+
+                <!-- Output Box -->
+                <div class="bg-sky-50/40 border border-sky-200 rounded-xl p-3 space-y-1.5">
+                  <div class="text-[10px] font-bold uppercase text-sky-800">
+                    Output Returned ({{ trace.output.source_count }} source(s), {{ trace.output.technical_hints.length }} extracted signal(s))
+                  </div>
+                  @if (trace.output.technical_hints.length > 0) {
+                    <div class="flex flex-wrap gap-1">
+                      @for (h of trace.output.technical_hints; track h) {
+                        <span class="px-1.5 py-0.5 text-[10px] font-semibold rounded bg-white text-sky-900 border border-sky-200">
+                          {{ h }}
+                        </span>
+                      }
+                    </div>
+                  }
+                  @for (src of (expandedTraceId() === trace.id ? trace.output.sources : trace.output.sources.slice(0, 2)); track src.title + src.url) {
+                    <div class="text-[11px] text-slate-700 leading-snug">
+                      @if (src.url) {
+                        <a [href]="src.url" target="_blank" rel="noopener noreferrer" class="font-semibold text-sky-700 hover:underline">{{ src.title }}</a>
+                      } @else {
+                        <span class="font-semibold">{{ src.title }}</span>
+                      }
+                      — <span class="text-slate-600">{{ src.snippet }}</span>
+                    </div>
+                  }
+                  @if (expandedTraceId() === trace.id && trace.output.summary_preview) {
+                    <div class="mt-2 pt-2 border-t border-sky-200 text-[11px] text-slate-700">
+                      <span class="font-bold text-slate-800">Combined Summary:</span> {{ trace.output.summary_preview }}
+                    </div>
+                  }
+                </div>
+              </div>
+            </div>
+          }
+        </div>
+      }
+    </div>
+  }
+
+  <!-- 2. Profanity & Explicit Content Screening Log -->
+  @if (activeTab() === 'all' || activeTab() === 'safety') {
+    <div class="bg-white border border-emerald-200 rounded-2xl shadow-xs overflow-hidden">
+      <div class="px-5 py-3.5 border-b border-emerald-100 bg-emerald-50/50 flex items-center justify-between">
+        <span class="text-xs font-bold text-emerald-900 uppercase tracking-wider">🛡️ Profanity &amp; Explicit Content Screening Agent Logs</span>
+        <span class="text-[11px] text-emerald-700 font-mono">{{ screeningLogs().length }} output check(s)</span>
+      </div>
+
+      @if (screeningLogs().length === 0) {
+        <div class="p-8 text-center text-xs text-slate-500">
+          No outputs screened yet. Every generated resume, skill auto-fill, rewrite, hiring note, and web search result is audited here.
+        </div>
+      } @else {
+        <div class="overflow-x-auto">
+          <table class="w-full text-left border-collapse text-xs">
+            <thead>
+              <tr class="bg-slate-50 border-b border-slate-200 text-[11px] uppercase text-slate-500">
+                <th class="px-4 py-2.5 font-bold">Time</th>
+                <th class="px-4 py-2.5 font-bold">Operation</th>
+                <th class="px-4 py-2.5 font-bold">Target</th>
+                <th class="px-4 py-2.5 font-bold">Verdict</th>
+                <th class="px-4 py-2.5 font-bold">Categories</th>
+                <th class="px-4 py-2.5 font-bold">Screener Agent</th>
+                <th class="px-4 py-2.5 font-bold text-right">Time</th>
+              </tr>
+            </thead>
+            <tbody class="divide-y divide-slate-100">
+              @for (s of screeningLogs(); track s.id) {
+                <tr class="hover:bg-slate-50/80">
+                  <td class="px-4 py-2.5 text-[11px] text-slate-500 whitespace-nowrap">{{ formatTime(s.timestamp) }}</td>
+                  <td class="px-4 py-2.5 whitespace-nowrap font-semibold text-slate-700">{{ formatOp(s.operation) }}</td>
+                  <td class="px-4 py-2.5 text-slate-800 max-w-[220px] truncate">{{ s.target }}</td>
+                  <td class="px-4 py-2.5 whitespace-nowrap">
+                    <span
+                      class="px-2 py-0.5 rounded-full text-[10px] font-bold border"
+                      [ngClass]="s.passed ? 'bg-emerald-50 text-emerald-700 border-emerald-200' : (s.action === 'blocked' ? 'bg-red-50 text-red-700 border-red-200' : 'bg-amber-50 text-amber-800 border-amber-200')"
+                    >
+                      {{ s.passed ? 'PASSED (CLEAN)' : (s.action | uppercase) + ' (' + s.flagged_count + ')' }}
+                    </span>
+                  </td>
+                  <td class="px-4 py-2.5 text-[11px] font-mono text-slate-600">
+                    {{ s.categories.length ? s.categories.join(', ') : 'none' }}
+                  </td>
+                  <td class="px-4 py-2.5 text-[11px] font-mono text-slate-600">{{ s.screener }}</td>
+                  <td class="px-4 py-2.5 text-right font-mono text-[11px] text-slate-500">{{ s.duration_ms }} ms</td>
+                </tr>
+              }
+            </tbody>
+          </table>
+        </div>
+      }
+    </div>
+  }
+
+  <!-- 3. Execution Token History Table -->
+  @if (activeTab() === 'all' || activeTab() === 'tokens') {
+    <div class="bg-white border border-slate-200 rounded-2xl shadow-xs overflow-hidden">
+      <div class="px-5 py-3.5 border-b border-slate-200 flex items-center justify-between">
+        <span class="text-xs font-bold text-slate-800 uppercase tracking-wider">📊 Per-Execution Token Breakdown</span>
+        <span class="text-[11px] text-slate-500 font-mono">{{ executions().length }} recorded run(s)</span>
+      </div>
+
+      @if (executions().length === 0) {
+        <div class="p-10 text-center text-xs text-slate-500 space-y-2">
+          <div class="text-2xl">📊</div>
+          <div class="font-semibold text-slate-700">No AI executions logged yet.</div>
+          <div>Generate a resume, rewrite a company section, or auto-fill skills to inspect live token consumption.</div>
+        </div>
+      } @else {
+        <div class="overflow-x-auto">
+          <table class="w-full text-left border-collapse text-xs">
+            <thead>
+              <tr class="bg-slate-50 border-b border-slate-200 text-[11px] uppercase text-slate-500">
+                <th class="px-4 py-2.5 font-bold">Time</th>
+                <th class="px-4 py-2.5 font-bold">Operation</th>
+                <th class="px-4 py-2.5 font-bold">Target</th>
+                <th class="px-4 py-2.5 font-bold">Model / Engine</th>
+                <th class="px-4 py-2.5 font-bold text-right">Prompt</th>
+                <th class="px-4 py-2.5 font-bold text-right">Completion</th>
+                <th class="px-4 py-2.5 font-bold text-right">Total</th>
+                <th class="px-4 py-2.5 font-bold text-right">Latency</th>
+              </tr>
+            </thead>
+            <tbody class="divide-y divide-slate-100">
+              @for (row of executions(); track row.id) {
+                <tr class="hover:bg-slate-50/80">
+                  <td class="px-4 py-2.5 text-[11px] text-slate-500 whitespace-nowrap">{{ formatTime(row.timestamp) }}</td>
+                  <td class="px-4 py-2.5 whitespace-nowrap">
+                    <span class="px-2 py-0.5 rounded-md text-[11px] font-bold bg-sky-50 text-sky-800 border border-sky-200">
+                      {{ formatOp(row.operation) }}
+                    </span>
+                  </td>
+                  <td class="px-4 py-2.5 font-medium text-slate-800 max-w-[260px] truncate">{{ row.target }}</td>
+                  <td class="px-4 py-2.5 font-mono text-[11px] text-slate-700 whitespace-nowrap">
+                    {{ row.model }}
+                    <span class="text-[10px] text-slate-400">({{ row.token_source }})</span>
+                  </td>
+                  <td class="px-4 py-2.5 text-right font-mono text-slate-700">{{ row.prompt_tokens | number }}</td>
+                  <td class="px-4 py-2.5 text-right font-mono text-slate-700">{{ row.completion_tokens | number }}</td>
+                  <td class="px-4 py-2.5 text-right whitespace-nowrap">
+                    <span class="px-2 py-0.5 rounded-full font-mono font-bold bg-violet-50 text-violet-800 border border-violet-200">
+                      {{ row.total_tokens | number }}
+                    </span>
+                  </td>
+                  <td class="px-4 py-2.5 text-right font-mono text-[11px] text-slate-500 whitespace-nowrap">{{ row.duration_ms }} ms</td>
+                </tr>
+              }
+            </tbody>
+          </table>
+        </div>
+      }
+    </div>
+  }
+</div>

@@ -386,8 +386,8 @@ public struct TemplateConfig: Codable, Equatable, Sendable {
         accentColor: String = "#0284c7",
         textColor: String = "#1e293b",
         fontFamily: String = "-apple-system, BlinkMacSystemFont, \"Segoe UI\", Roboto, sans-serif",
-        fontSize: String = "11px",
-        lineHeight: String = "1.34",
+        fontSize: String = "13px",
+        lineHeight: String = "1.46",
         density: String = "normal",
         headerLayout: String = "left",
         showTagline: Bool = true,
@@ -423,8 +423,8 @@ public struct TemplateConfig: Codable, Equatable, Sendable {
         self.accentColor = try c.decodeIfPresent(String.self, forKey: .accentColor) ?? "#0284c7"
         self.textColor = try c.decodeIfPresent(String.self, forKey: .textColor) ?? "#1e293b"
         self.fontFamily = try c.decodeIfPresent(String.self, forKey: .fontFamily) ?? "-apple-system, BlinkMacSystemFont, \"Segoe UI\", Roboto, sans-serif"
-        self.fontSize = try c.decodeIfPresent(String.self, forKey: .fontSize) ?? "11px"
-        self.lineHeight = try c.decodeIfPresent(String.self, forKey: .lineHeight) ?? "1.34"
+        self.fontSize = try c.decodeIfPresent(String.self, forKey: .fontSize) ?? "13px"
+        self.lineHeight = try c.decodeIfPresent(String.self, forKey: .lineHeight) ?? "1.46"
         self.density = try c.decodeIfPresent(String.self, forKey: .density) ?? "normal"
         self.headerLayout = try c.decodeIfPresent(String.self, forKey: .headerLayout) ?? "left"
         self.showTagline = try c.decodeIfPresent(Bool.self, forKey: .showTagline) ?? true
@@ -501,6 +501,10 @@ public enum JobTitleFormatter {
         var result: [String] = []
 
         for (i, token) in tokens.enumerated() {
+            if token == "-" || token == "–" || token == "—" || token == "/" {
+                result.append(String(token))
+                continue
+            }
             let low = token.lowercased()
             if let acr = acronyms[low] {
                 result.append(acr)

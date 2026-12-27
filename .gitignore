@@ -217,22 +217,33 @@ __marimo__/
 # Streamlit
 .streamlit/secrets.toml
 
-# Personal Resume Data & Secrets (Strictly Excluded for Open-Source Safety)
+# Personal Resume Data, Credentials & Runtime State (Strictly Excluded)
 *.personal.json
 backend/data/my_resume.json
 backend/data/personal_*.json
 backend/data/template_config.json
 backend/data/resume_history.json
+backend/data/agent_config.json
+backend/data/credential_vault.json
+backend/data/.vault.key
+backend/data/custom_job_sources.json
+backend/data/stack_validator_cache.json
+backend/data/token_observability.json
+backend/data/browser_sessions/
 .env
 .env.*
 !.env.example
 
-# Node / Angular Build & Cache
+# Node / Angular / Electron Desktop Build & Cache
 node_modules/
 frontend/dist/
 frontend/.angular/
 .angular/
 dist/
+dist-desktop/
+desktop/node_modules/
+desktop/backend-bin/*
+!desktop/backend-bin/.gitkeep
 .DS_Store
 
 # Local Python Environments

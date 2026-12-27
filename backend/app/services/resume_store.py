@@ -8,10 +8,12 @@ import os
 from pathlib import Path
 from typing import Optional
 from backend.app.models.resume import ResumeData, TemplateConfig
+from backend.app.services.app_paths import get_app_data_dir, get_bundled_data_dir
 
-DATA_DIR = Path(__file__).resolve().parent.parent.parent / "data"
-DEFAULT_BASE_PATH = DATA_DIR / "default_base_resume.json"
-SAMPLE_RESUME_PATH = DATA_DIR / "sample_resume.json"
+DATA_DIR = get_app_data_dir()
+BUNDLED_DATA_DIR = get_bundled_data_dir()
+DEFAULT_BASE_PATH = BUNDLED_DATA_DIR / "default_base_resume.json"
+SAMPLE_RESUME_PATH = BUNDLED_DATA_DIR / "sample_resume.json"
 USER_PERSISTED_PATH = DATA_DIR / "my_resume.json"
 TEMPLATE_CONFIG_PATH = DATA_DIR / "template_config.json"
 HISTORY_PATH = DATA_DIR / "resume_history.json"

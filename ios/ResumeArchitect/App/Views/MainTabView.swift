@@ -9,7 +9,7 @@ public struct MainTabView: View {
     @State private var currentAudit: CompetencyAuditReport? = nil
     @State private var currentScoreReport: ResumeScoreReport
     @State private var currentHiringNote: String
-    @State private var currentStrictOnePage: Bool = true
+    @State private var currentStrictOnePage: Bool = false
     @State private var selectedTab: Int = 0
 
     public init() {

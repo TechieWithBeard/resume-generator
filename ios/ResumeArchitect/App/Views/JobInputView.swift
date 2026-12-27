@@ -11,7 +11,7 @@ public struct JobInputView: View {
     @State private var jobDescription: String = ""
     @State private var targetRoleOverride: String = ""
     @State private var documentType: String = "resume"
-    @State private var strictOnePage: Bool = true
+    @State private var strictOnePage: Bool = false
     @State private var isGenerating: Bool = false
     @State private var generationStatusText: String = ""
     @State private var generationMilestones: [StrategicAlignmentMilestone] = []
@@ -148,20 +148,6 @@ public struct JobInputView: View {
                         Text("Curriculum Vitae (CV)").tag("cv")
                     }
                     .pickerStyle(.segmented)
-
-                    if documentType == "resume" {
-                        Toggle(isOn: $strictOnePage) {
-                            VStack(alignment: .leading, spacing: 2) {
-                                Text("Strict 1-Page Limit")
-                                    .font(.subheadline)
-                                    .fontWeight(.semibold)
-                                Text("Condenses bullets cleanly to fit on a single page without clipping metrics.")
-                                    .font(.caption2)
-                                    .foregroundColor(.secondary)
-                            }
-                        }
-                        .accessibilityIdentifier("strictOnePageToggle")
-                    }
                 }
 
                 Section(header: Text("Active Tailoring Engine")) {
@@ -366,7 +352,7 @@ public struct JobInputView: View {
 
         let roleOverrideSnapshot = self.targetRoleOverride.trimmingCharacters(in: .whitespacesAndNewlines)
         let docTypeSnapshot = self.documentType
-        let onePageSnapshot = (docTypeSnapshot != "cv") && self.strictOnePage
+        let onePageSnapshot = false
         let baseSnapshot = self.profileStore.currentProfile
 
         self.isGenerating = true

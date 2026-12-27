@@ -4,30 +4,43 @@
     <app-header></app-header>
   }
 
-  <!-- Main Split-Screen Workspace -->
-  <main
-    class="flex-1 w-full mx-auto transition-all duration-200"
-    [ngClass]="isFullscreen() ? 'p-2 sm:p-3 flex flex-col h-screen' : 'max-w-[1720px] p-4 sm:p-5 lg:p-6 grid grid-cols-1 lg:grid-cols-12 gap-6'"
-  >
-    <!-- Left Column: Inputs & Real-Time Decision Stream (hidden in fullscreen) -->
-    @if (!isFullscreen()) {
-      <div class="lg:col-span-5 xl:col-span-4 flex flex-col gap-6">
-        <app-job-input></app-job-input>
-        <app-stream-console></app-stream-console>
-      </div>
-    }
-
-    <!-- Right Column: Live Interactive Preview & Export -->
-    <div
-      class="flex flex-col h-full"
-      [ngClass]="isFullscreen() ? 'w-full flex-1' : 'lg:col-span-7 xl:col-span-8'"
+  <!-- Dedicated Pages OR Resume Studio Workspace -->
+  @if (activePage() === 'source-of-truth') {
+    <main class="flex-1 w-full pb-10">
+      <app-source-of-truth-page></app-source-of-truth-page>
+    </main>
+  } @else if (activePage() === 'observability') {
+    <main class="flex-1 w-full pb-10">
+      <app-observability-page></app-observability-page>
+    </main>
+  } @else if (activePage() === 'job-finder') {
+    <main class="flex-1 w-full pb-10">
+      <app-job-finder-page></app-job-finder-page>
+    </main>
+  } @else {
+    <main
+      class="flex-1 w-full mx-auto transition-all duration-200"
+      [ngClass]="isFullscreen() ? 'p-2 sm:p-3 flex flex-col h-screen' : 'max-w-[1720px] p-4 sm:p-5 lg:p-6 grid grid-cols-1 lg:grid-cols-12 gap-6'"
     >
-      <app-resume-preview></app-resume-preview>
-    </div>
-  </main>
+      <!-- Left Column: Inputs & Real-Time Decision Stream (hidden in fullscreen) -->
+      @if (!isFullscreen()) {
+        <div class="lg:col-span-5 xl:col-span-4 flex flex-col gap-6">
+          <app-job-input></app-job-input>
+          <app-stream-console></app-stream-console>
+        </div>
+      }
+
+      <!-- Right Column: Live Interactive Preview & Export -->
+      <div
+        class="flex flex-col h-full"
+        [ngClass]="isFullscreen() ? 'w-full flex-1' : 'lg:col-span-7 xl:col-span-8'"
+      >
+        <app-resume-preview></app-resume-preview>
+      </div>
+    </main>
+  }
 
   <!-- Modals & Drawers -->
-  <app-base-resume-modal></app-base-resume-modal>
   <app-settings-drawer></app-settings-drawer>
   <app-template-config-modal></app-template-config-modal>
   <app-history-modal></app-history-modal>

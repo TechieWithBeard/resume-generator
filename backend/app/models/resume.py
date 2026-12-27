@@ -22,6 +22,7 @@ class ExperienceItem(BaseModel):
     highlights: List[str] = Field(default_factory=list)
     scope: Optional[str] = None
     technologies: List[str] = Field(default_factory=list)
+    skill_descriptions: Dict[str, str] = Field(default_factory=dict)
 
 
 class EducationItem(BaseModel):
@@ -199,6 +200,7 @@ class ResumeData(BaseModel):
     document_type: Literal["resume", "cv"] = "resume"
     target_role: Optional[str] = None
     target_company: Optional[str] = None
+    target_region: Optional[str] = None
     why_company: Optional[str] = ""
     why_fit: Optional[str] = ""
     company_research: Optional[Dict[str, Any]] = None
@@ -213,6 +215,7 @@ class JobInput(BaseModel):
     target_title: Optional[str] = None
     document_type: Literal["resume", "cv"] = "resume"
     strict_one_page: bool = False
+    target_region: Optional[Literal["auto", "us", "europe", "india", "global"]] = "auto"
     human_guidance: Optional[Dict[str, Any]] = None
 
     @field_validator("target_title", mode="before")
@@ -257,6 +260,12 @@ class PreflightReport(BaseModel):
     unmatched_skills: List[str] = Field(default_factory=list)
     transferable_skills: List[str] = Field(default_factory=list)
     message: str = ""
+    region_status: Literal["resolved", "ambiguous", "unclear"] = "resolved"
+    target_region: Optional[str] = None
+    candidate_regions: List[str] = Field(default_factory=list)
+    region_source: str = "jd_text"
+    region_reason: str = ""
+    web_location_clues: List[str] = Field(default_factory=list)
 
 
 class TemplateConfig(BaseModel):
@@ -265,8 +274,8 @@ class TemplateConfig(BaseModel):
     accent_color: str = "#0284c7"
     text_color: str = "#1e293b"
     font_family: str = "system-ui, -apple-system, sans-serif"
-    font_size: str = "11.5px"
-    line_height: str = "1.36"
+    font_size: str = "13px"
+    line_height: str = "1.46"
     density: Literal["compact", "normal", "comfortable"] = "normal"
     header_layout: Literal["left", "center", "split"] = "left"
     show_tagline: bool = True

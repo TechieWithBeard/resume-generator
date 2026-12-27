@@ -12,6 +12,7 @@ export interface ExperienceItem {
   highlights: string[];
   scope?: string;
   technologies?: string[];
+  skill_descriptions?: Record<string, string>;
 }
 
 export interface EducationItem {
@@ -59,6 +60,7 @@ export interface ResumeData {
   document_type?: 'resume' | 'cv';
   target_role?: string;
   target_company?: string;
+  target_region?: string;
   why_company?: string;
   why_fit?: string;
   company_research?: any;
@@ -80,6 +82,7 @@ export interface JobInput {
   target_title?: string;
   document_type?: 'resume' | 'cv';
   strict_one_page?: boolean;
+  target_region?: 'auto' | 'us' | 'europe' | 'india' | 'global';
   human_guidance?: HumanGuidance;
 }
 
@@ -118,6 +121,12 @@ export interface PreflightReport {
   unmatched_skills: string[];
   transferable_skills: string[];
   message: string;
+  region_status?: 'resolved' | 'ambiguous' | 'unclear';
+  target_region?: string;
+  candidate_regions?: string[];
+  region_source?: string;
+  region_reason?: string;
+  web_location_clues?: string[];
 }
 
 export interface ThoughtLog {
@@ -126,7 +135,7 @@ export interface ThoughtLog {
   timestamp: string;
 }
 
-export type GeneratorStep = 'idle' | 'analysis' | 'research' | 'audit' | 'synthesis' | 'verification' | 'done';
+export type GeneratorStep = 'idle' | 'analysis' | 'research' | 'audit' | 'synthesis' | 'verification' | 'screening' | 'done';
 
 export interface ResumeTemplate {
   id: string;
@@ -166,4 +175,130 @@ export interface GenerationHistoryItem {
   resume: ResumeData;
   html?: string;
   hiring_note?: string;
+}
+
+export interface TokenExecutionRecord {
+  id: string;
+  timestamp: string;
+  operation: string;
+  target: string;
+  provider: string;
+  model: string;
+  prompt_tokens: number;
+  completion_tokens: number;
+  total_tokens: number;
+  token_source: string;
+  duration_ms: number;
+}
+
+export interface WebTraceSource {
+  title: string;
+  url: string;
+  snippet: string;
+}
+
+export interface ContentSafetyReport {
+  screened: boolean;
+  passed: boolean;
+  action: 'clean' | 'sanitized' | 'blocked';
+  categories: string[];
+  flagged_count: number;
+  screener: string;
+  duration_ms: number;
+  audit_id?: string;
+}
+
+export interface WebTraceRecord {
+  id: string;
+  timestamp: string;
+  operation: string;
+  engine: string;
+  input: {
+    query: string;
+    mode: string;
+    url?: string;
+    role?: string;
+    company?: string;
+  };
+  output: {
+    source_count: number;
+    sources: WebTraceSource[];
+    technical_hints: string[];
+    summary_preview: string;
+  };
+  duration_ms: number;
+  content_safety?: ContentSafetyReport;
+}
+
+export interface ScreeningLogRecord {
+  id: string;
+  timestamp: string;
+  operation: string;
+  target: string;
+  passed: boolean;
+  action: 'clean' | 'sanitized' | 'blocked';
+  categories: string[];
+  flagged_count: number;
+  screener: string;
+  duration_ms: number;
+}
+
+export interface TokenObservabilitySummary {
+  total_executions: number;
+  total_prompt_tokens: number;
+  total_completion_tokens: number;
+  total_tokens: number;
+  avg_tokens_per_llm_run: number;
+  last_execution: TokenExecutionRecord | null;
+  executions: TokenExecutionRecord[];
+  total_web_traces?: number;
+  chrome_web_traces?: number;
+  web_traces?: WebTraceRecord[];
+  total_screenings?: number;
+  safety_flagged_count?: number;
+  safety_pass_rate?: number;
+  screening_logs?: ScreeningLogRecord[];
+}
+
+export interface JobSourceInfo {
+  source_id: string;
+  display_name: string;
+  base_url: string;
+  requires_auth: boolean;
+  supports_easy_apply: boolean;
+  uses_browser_navigator: boolean;
+  is_custom: boolean;
+  description: string;
+  search_url_template?: string;
+  has_saved_credentials: boolean;
+  username_masked?: string;
+}
+
+export interface DiscoveredJobItem {
+  id: string;
+  source_id: string;
+  source_name: string;
+  title: string;
+  company: string;
+  location: string;
+  url: string;
+  description: string;
+  snippet: string;
+  easy_apply: boolean;
+  remote: boolean;
+  posted_at?: string;
+  salary?: string;
+  tags: string[];
+  needs_full_extraction: boolean;
+  match_score: number;
+  direct_matches: string[];
+  missing_skills: string[];
+}
+
+export interface PrefilledJobDraft {
+  job_description: string;
+  target_title: string;
+  linkedin_url?: string;
+  apply_url?: string;
+  company?: string;
 }

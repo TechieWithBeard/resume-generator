@@ -1,4 +1,4 @@
-import { Component, inject, signal } from '@angular/core';
+import { Component, effect, inject, signal } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { ResumeGeneratorService } from '../../services/resume-generator.service';
@@ -37,11 +37,30 @@ export class JobInputComponent {
   linkedinUrl = '';
   jobDescription = '';
   targetTitle = '';
-  readonly strictOnePage = signal<boolean>(true);
+  readonly targetRegion = signal<'auto' | 'us' | 'europe' | 'india' | 'global'>('auto');
+  readonly chosenModalRegion = signal<'us' | 'europe' | 'india' | 'global'>('europe');
+  readonly resolvedRegionBanner = signal<string | null>(null);
+  readonly strictOnePage = signal<boolean>(false);
 
   readonly isStreaming = this.resumeService.isStreaming;
   readonly documentMode = this.resumeService.documentMode;
   readonly baseResume = this.resumeService.baseResume;
+
+  constructor() {
+    effect(() => {
+      const draft = this.resumeService.prefilledJobDraft();
+      if (draft) {
+        if (draft.job_description) this.jobDescription = draft.job_description;
+        if (draft.target_title) this.targetTitle = draft.target_title;
+        if (draft.linkedin_url) this.linkedinUrl = draft.linkedin_url;
+        this.activeTab.set('text');
+        if (draft.company) {
+          this.extractMessage.set(`✓ Loaded from Job Finder: "${draft.target_title || 'Target Role'}" at ${draft.company}`);
+          this.extractIsError.set(false);
+        }
+      }
+    });
+  }
 
   setDocumentMode(mode: 'resume' | 'cv'): void {
     this.resumeService.setDocumentMode(mode);
@@ -65,7 +84,7 @@ export class JobInputComponent {
   }
 
   openSourceOfTruthModal(): void {
-    this.resumeService.showBaseResumeModal.set(true);
+    this.resumeService.navigateToPage('source-of-truth');
   }
 
   async onExtractLinkedIn(): Promise<void> {
@@ -89,6 +108,17 @@ export class JobInputComponent {
     }
   }
 
+  regionLabel(code?: string | null): string {
+    const map: Record<string, string> = {
+      us: '🇺🇸 United States (Impact-First)',
+      europe: '🇪🇺 Europe / EU / UK (Craftsmanship & Rigor)',
+      india: '🇮🇳 India (Enterprise Scale & Depth)',
+      global: '🌐 Global / Neutral',
+      auto: '🌍 Auto-Detect (JD + Web)',
+    };
+    return map[(code || 'global').toLowerCase()] || String(code || 'Global');
+  }
+
   async onGenerate(): Promise<void> {
     if (!this.hasBaseResume()) {
       this.openSourceOfTruthModal();
@@ -101,39 +131,69 @@ export class JobInputComponent {
       linkedin_url: this.linkedinUrl,
       target_title: this.targetTitle || undefined,
       document_type: this.documentMode(),
-      strict_one_page: this.documentMode() === 'resume' ? this.strictOnePage() : false,
+      strict_one_page: false,
+      target_region: this.targetRegion(),
     };
 
-    // Run Preflight Check to detect role mismatch
+    // Run Preflight Check to detect role mismatch AND resolve hiring region (JD + Web lookup)
     this.isCheckingPreflight.set(true);
+    this.resolvedRegionBanner.set(null);
     const preflight = await this.resumeService.checkPreflight(jobInput);
     this.isCheckingPreflight.set(false);
 
-    if (preflight && preflight.is_low_match) {
-      // Severe or low competency match detected: trigger Human-in-the-Loop decision modal
+    const needsRegionChoice = Boolean(
+      preflight && (preflight.region_status === 'ambiguous' || preflight.region_status === 'unclear')
+    );
+
+    if (preflight && (preflight.is_low_match || needsRegionChoice)) {
       this.preflightReport.set(preflight);
+      const prefReg = (preflight.target_region || 'europe').toLowerCase();
+      if (prefReg === 'us' || prefReg === 'europe' || prefReg === 'india' || prefReg === 'global') {
+        this.chosenModalRegion.set(prefReg);
+      } else {
+        this.chosenModalRegion.set('europe');
+      }
       this.showMismatchModal.set(true);
       return;
     }
 
-    // High/moderate alignment: proceed directly
-    this.resumeService.startGeneration(jobInput);
+    const finalRegion = (preflight?.target_region as any) || this.targetRegion();
+    if (preflight?.target_region && preflight.region_source) {
+      this.resolvedRegionBanner.set(
+        `Tone: ${this.regionLabel(preflight.target_region)} (${preflight.region_source.replace('_', ' ')})`
+      );
+    }
+
+    // High/moderate alignment & clear region: proceed directly
+    this.resumeService.startGeneration({
+      ...jobInput,
+      target_region: finalRegion,
+    });
   }
 
   confirmMismatchProceed(): void {
-    const guidance: HumanGuidance = {
-      strategy: this.selectedStrategy(),
-      candidate_notes: this.candidateNotes().trim() || undefined,
-      confirmed_proceed: true,
-    };
+    const preflight = this.preflightReport();
+    const guidance: HumanGuidance | undefined = preflight?.is_low_match
+      ? {
+          strategy: this.selectedStrategy(),
+          candidate_notes: this.candidateNotes().trim() || undefined,
+          confirmed_proceed: true,
+        }
+      : undefined;
 
+    const selectedReg = (preflight?.region_status === 'ambiguous' || preflight?.region_status === 'unclear')
+      ? this.chosenModalRegion()
+      : ((preflight?.target_region as any) || this.targetRegion());
+
+    this.resolvedRegionBanner.set(`Tone: ${this.regionLabel(selectedReg)}`);
     this.showMismatchModal.set(false);
     this.resumeService.startGeneration({
       job_description: this.jobDescription,
       linkedin_url: this.linkedinUrl,
       target_title: this.targetTitle || undefined,
       document_type: this.documentMode(),
-      strict_one_page: this.documentMode() === 'resume' ? this.strictOnePage() : false,
+      strict_one_page: false,
+      target_region: selectedReg,
       human_guidance: guidance,
     });
   }
