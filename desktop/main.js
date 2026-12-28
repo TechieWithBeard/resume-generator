@@ -152,6 +152,12 @@ function installDesktopSecurityPolicies(port) {
 
 function createWindow(port) {
   const localUrl = `http://127.0.0.1:${port}/`;
+  const appIconPath = path.join(__dirname, 'build', 'icon.png');
+  const windowIcon = fs.existsSync(appIconPath) ? appIconPath : undefined;
+
+  if (process.platform === 'darwin' && app.dock && windowIcon) {
+    app.dock.setIcon(windowIcon);
+  }
 
   mainWindow = new BrowserWindow({
     width: 1420,
@@ -159,6 +165,7 @@ function createWindow(port) {
     minWidth: 1080,
     minHeight: 720,
     title: 'Resume Architect',
+    icon: windowIcon,
     backgroundColor: '#f8fafc',
     webPreferences: {
       preload: path.join(__dirname, 'preload.js'),

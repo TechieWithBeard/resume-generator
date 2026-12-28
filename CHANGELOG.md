@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.0.1] - 2026-12-28
+
+### Added
+- **Custom Enterprise App Icon:** Added high-resolution minimal enterprise icon set (`desktop/build/icon.png`, `icon.icns`, `icon.ico`) across macOS, Windows, Linux, and runtime `BrowserWindow` / Dock.
+- **macOS DMG Installer Layout:** Added explicit `Applications` drag target inside the `.dmg` window, disabled unsigned `hardenedRuntime` conflict, and improved first-launch Gatekeeper instructions.
+
 ## [1.0.0] - 2026-12-27
 
 ### Added

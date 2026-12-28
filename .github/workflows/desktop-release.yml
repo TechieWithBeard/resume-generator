@@ -199,7 +199,9 @@ jobs:
             - **Integrity Verification:** Verify downloads against `SHA256SUMS.txt`.
 
             > **macOS First-Launch Note (Unsigned Open-Source Build):**
-            > If Gatekeeper prompts *"cannot verify developer"*, right-click **Resume Architect.app -> Open**, approve in **System Settings -> Privacy & Security -> Open Anyway**, or run:
+            > Drag **Resume Architect.app** into **Applications** first (do not launch directly inside the mounted `.dmg`).
+            > Because Chrome quarantines unsigned downloads (showing *"is damaged and can't be opened"*), clear quarantine & apply a local ad-hoc signature once in Terminal:
             > ```bash
             > xattr -cr "/Applications/Resume Architect.app"
+            > codesign --force --deep --sign - "/Applications/Resume Architect.app"
             > ```

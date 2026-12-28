@@ -8,7 +8,9 @@ __pycache__/
 
 # Distribution / packaging
 .Python
-build/
+/build/
+!desktop/build/
+!desktop/build/**
 develop-eggs/
 dist/
 downloads/

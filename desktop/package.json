@@ -1,7 +1,7 @@
 {
   "name": "resume-architect-desktop",
   "productName": "Resume Architect",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "description": "Local-First AI Resume & CV Architect Desktop App with Local Ollama Orchestration and Encrypted Credential Vault",
   "author": "TechieWithBeard <hello@techiewithbeard.com>",
   "homepage": "https://github.com/TechieWithBeard/resume-generator",
@@ -28,12 +28,14 @@
     "appId": "com.techiewithbeard.resumearchitect",
     "productName": "Resume Architect",
     "directories": {
-      "output": "../dist-desktop"
+      "output": "../dist-desktop",
+      "buildResources": "build"
     },
     "files": [
       "main.js",
       "preload.js",
-      "package.json"
+      "package.json",
+      "build/icon.png"
     ],
     "extraResources": [
       {
@@ -58,6 +60,7 @@
     ],
     "mac": {
       "category": "public.app-category.productivity",
+      "icon": "build/icon.icns",
       "target": [
         {
           "target": "dmg",
@@ -74,16 +77,36 @@
           ]
         }
       ],
-      "hardenedRuntime": true,
+      "hardenedRuntime": false,
       "gatekeeperAssess": false
     },
+    "dmg": {
+      "window": {
+        "width": 550,
+        "height": 340
+      },
+      "contents": [
+        {
+          "x": 140,
+          "y": 170
+        },
+        {
+          "x": 410,
+          "y": 170,
+          "type": "link",
+          "path": "/Applications"
+        }
+      ]
+    },
     "win": {
+      "icon": "build/icon.ico",
       "target": [
         "nsis"
       ]
     },
     "linux": {
       "category": "Office",
+      "icon": "build/icon.png",
       "target": [
         "AppImage",
         "deb"
