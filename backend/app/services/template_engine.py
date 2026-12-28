@@ -508,12 +508,12 @@ class TemplateEngine:
     def _build_contacts_html(self, resume: ResumeData, config: Optional[TemplateConfig]) -> str:
         """Builds ATS-friendly contact items with icons kept outside anchor tags."""
         use_icons = config.show_icons if config is not None else True
-        icon_email = '<span class="contact-icon">✉ </span>' if use_icons else ""
-        icon_phone = '<span class="contact-icon">📞 </span>' if use_icons else ""
-        icon_loc = '<span class="contact-icon">📍 </span>' if use_icons else ""
+        icon_email = ""
+        icon_phone = ""
+        icon_loc = ""
         icon_linkedin = '<span class="contact-icon">🔗 </span>' if use_icons else ""
-        icon_github = '<span class="contact-icon">💻 </span>' if use_icons else ""
-        icon_portfolio = '<span class="contact-icon">🌐 </span>' if use_icons else ""
+        icon_github = ""
+        icon_portfolio = ""
 
         contacts = []
         if resume.phone:
@@ -733,10 +733,10 @@ class TemplateEngine:
                     highlight_cls = ""
                 bullets += f'<li class="{highlight_cls}">{h_rendered}</li>\n'
             
-            loc_str = f'&nbsp;&nbsp; <span class="meta-icon">📍</span> {exp.location}' if exp.location else ''
+            loc_str = f' &bull; {exp.location}' if exp.location else ''
             exp_techs = [t.strip() for t in (getattr(exp, "technologies", None) or []) if t and t.strip()]
             tech_line_html = (
-                f'<div class="exp-tech-line" style="font-size: 8.4pt; color: #334155; margin: 2px 0 4px 0; font-weight: 600;">'
+                f'<div class="exp-tech-line" style="font-size: 8.5pt; color: #334155; margin: 2px 0 4px 0; font-weight: 600;">'
                 f'<span style="color: var(--primary-color);">Key Stack:</span> ' + " &bull; ".join(exp_techs[:8]) + "</div>"
                 if len(exp_techs) >= 2
                 else ""
@@ -745,7 +745,7 @@ class TemplateEngine:
             <div class="experience-entry">
                 <div class="exp-role">{exp.role}</div>
                 <div class="exp-company">{comp_display}</div>
-                <div class="exp-meta"><span class="meta-icon">📅</span> {exp.period}{loc_str}</div>
+                <div class="exp-meta">{exp.period}{loc_str}</div>
                 {tech_line_html}
                 <ul class="exp-highlights">
                     {client_bullet}{bullets}
@@ -760,7 +760,7 @@ class TemplateEngine:
         if show_proj and valid_projects:
             p_entries = []
             for proj in valid_projects:
-                period_str = f'<div class="exp-meta"><span class="meta-icon">📅</span> {proj.period}</div>' if proj.period else ''
+                period_str = f'<div class="exp-meta">{proj.period}</div>' if proj.period else ''
                 base_p_desc = base_projects_by_name.get(proj.name.strip().lower(), "")
                 rendered_p_desc = (
                     self.diff_text(proj.description, base_p_desc, target_terms)
@@ -869,7 +869,8 @@ class TemplateEngine:
             cert_entries = ""
             for cert in resume.certifications:
                 yr = f" ({cert.year})" if cert.year else ""
-                url_str = f' <a href="{cert.url}" target="_blank" style="color:var(--accent-color); text-decoration:none;">🔗</a>' if self._is_valid_url(cert.url) else ""
+                _, c_label = self._format_url(cert.url, "portfolio") if self._is_valid_url(cert.url) else ("", "")
+                url_str = f' &bull; <a href="{cert.url}" target="_blank" style="color:var(--accent-color); text-decoration:none;">{c_label}</a>' if self._is_valid_url(cert.url) else ""
                 cert_entries += f"""
                 <div class="side-entry">
                     <div class="side-entry-title">{cert.name}</div>
@@ -894,7 +895,7 @@ class TemplateEngine:
                 <div class="side-entry">
                     <div class="side-entry-title">{edu.degree}</div>
                     <div class="side-entry-sub">{edu.institution}</div>
-                    <div class="side-entry-meta"><span class="meta-icon">📅</span> {edu.period}</div>
+                    <div class="side-entry-meta">{edu.period}</div>
                 </div>
                 """
             edu_html = f"""
@@ -1494,7 +1495,8 @@ class TemplateEngine:
         if show_cert and getattr(resume, "certifications", None):
             for cert in resume.certifications:
                 yr = f" ({cert.year})" if cert.year else ""
-                url_str = f' <a href="{cert.url}" target="_blank">🔗</a>' if self._is_valid_url(cert.url) else ""
+                _, c_label = self._format_url(cert.url, "portfolio") if self._is_valid_url(cert.url) else ("", "")
+                url_str = f' &bull; <a href="{cert.url}" target="_blank">{c_label}</a>' if self._is_valid_url(cert.url) else ""
                 cert_html += f'<div style="font-size: 9.5pt; margin-bottom: 4px;"><strong>{cert.name}</strong> — {cert.issuer}{yr}{url_str}</div>'
 
         display_name = resume.name.title() if (resume.name and (resume.name.isupper() or resume.name.islower())) else resume.name
@@ -1522,7 +1524,8 @@ class TemplateEngine:
   .contact-item a:hover {{ text-decoration: underline; }}
   .sec-heading, .section-title {{ font-size: 11pt; font-weight: bold; text-transform: uppercase; border-bottom: 1.5px solid var(--primary-color); padding-bottom: 3px; margin: 18px 0 10px 0; letter-spacing: 0.8px; }}
   .experience-entry:last-child, .project-card:last-child {{ border-bottom: none !important; padding-bottom: 0 !important; }}
-  @media print {{ body {{ background: #fff; padding: 0; }} .paper, .resume-paper {{ box-shadow: none; padding: 0; }} .experience-entry, .project-card {{ border-bottom-color: #ccc !important; }} }}
+  @page {{ size: letter portrait; margin: 12mm 14mm; }}
+  @media print {{ body {{ background: #fff; padding: 0; }} .paper, .resume-paper {{ box-shadow: none; padding: 0; border: none; }} .experience-entry, .project-card {{ border-bottom-color: #ccc !important; }} }}
   del.git-diff-del {{
     background-color: #ffebe9 !important;
     color: #cf222e !important;
@@ -1660,26 +1663,21 @@ class TemplateEngine:
         use_icons = config.show_icons if config is not None else True
         contacts = []
         if resume.email:
-            icon = "✉ " if use_icons else ""
-            contacts.append(f'<span class="contact-item">{icon}{resume.email}</span>')
+            contacts.append(f'<span class="contact-item">{resume.email}</span>')
         if resume.phone:
-            icon = "☎ " if use_icons else ""
-            contacts.append(f'<span class="contact-item">{icon}{resume.phone}</span>')
+            contacts.append(f'<span class="contact-item">{resume.phone}</span>')
         if resume.location:
-            icon = "📍 " if use_icons else ""
-            contacts.append(f'<span class="contact-item">{icon}{resume.location}</span>')
+            contacts.append(f'<span class="contact-item">{resume.location}</span>')
         if resume.linkedin:
             icon = '<span class="contact-icon">🔗 </span>' if use_icons else ""
-            l_href, _ = self._format_url(resume.linkedin, "linkedin")
-            contacts.append(f'<span class="contact-item">{icon}<a href="{l_href}" target="_blank" rel="noopener noreferrer">LinkedIn</a></span>')
+            l_href, l_label = self._format_url(resume.linkedin, "linkedin")
+            contacts.append(f'<span class="contact-item">{icon}<a href="{l_href}" target="_blank" rel="noopener noreferrer">{l_label}</a></span>')
         if resume.github:
-            icon = '<span class="contact-icon">💻 </span>' if use_icons else ""
-            g_href, _ = self._format_url(resume.github, "github")
-            contacts.append(f'<span class="contact-item">{icon}<a href="{g_href}" target="_blank" rel="noopener noreferrer">GitHub</a></span>')
+            g_href, g_label = self._format_url(resume.github, "github")
+            contacts.append(f'<span class="contact-item"><a href="{g_href}" target="_blank" rel="noopener noreferrer">{g_label}</a></span>')
         if getattr(resume, "portfolio", None):
-            icon = '<span class="contact-icon">🌐 </span>' if use_icons else ""
-            p_href, _ = self._format_url(resume.portfolio, "portfolio")
-            contacts.append(f'<span class="contact-item">{icon}<a href="{p_href}" target="_blank" rel="noopener noreferrer">Portfolio</a></span>')
+            p_href, p_label = self._format_url(resume.portfolio, "portfolio")
+            contacts.append(f'<span class="contact-item"><a href="{p_href}" target="_blank" rel="noopener noreferrer">Portfolio ({p_label})</a></span>')
         contact_html = " &bull; ".join(contacts)
 
         target_role = format_job_title(getattr(resume, "target_role", None) or resume.title or "Target Role")
@@ -1722,11 +1720,9 @@ class TemplateEngine:
         why_company_raw = getattr(resume, "why_company", None)
         if not why_company_raw:
             why_company_raw = (
-                f"{target_company}'s mission to transform scalable software solutions and your culture of "
-                f"engineering excellence and architectural autonomy resonate strongly with my professional philosophy. "
-                f"As a Senior Frontend Architect who thrives on solving complex challenges at scale, I am energized by {target_company}'s "
-                f"focus on building high-reliability platforms. Joining your organization represents an exceptional opportunity to contribute "
-                f"to transformative products while collaborating with a world-class engineering team."
+                f"{target_company}'s focus on building reliable software systems aligns closely with my background in modular web platforms. "
+                f"With experience shipping production frontend architecture at enterprise scale, I welcome the chance to contribute "
+                f"practical UI systems, automated testing discipline, and predictable release quality to {target_company}'s engineering team."
             )
         base_why_comp = ""
         rendered_why_company = (
@@ -1757,14 +1753,14 @@ class TemplateEngine:
                 if any(w in (exp.company + " " + (exp.location or "")).lower() for w in ["maistering", "aveva", "europe", "netherlands", "dutch", "uk", "germany"])
             ]
             eu_joined = ", ".join(eu_comps[:2])
-            eu_mention = f"—including {eu_joined}— " if eu_comps else " "
+            eu_mention = f"({eu_joined}) " if eu_comps else ""
             collab_phrase = (
-                f" Furthermore, my substantial experience collaborating with distributed engineering teams {eu_mention}"
-                f"ensures I will hit the ground running, elevate code quality, and drive velocity across your engineering organization."
+                f" Working closely with distributed engineering teams {eu_mention}"
+                f"has built my experience keeping code quality, automated testing, and cross-team delivery dependable."
             )
             why_fit_raw = (
-                f"{years_phrase} leading software architecture and high-performance applications, "
-                f"I bring a verified track record directly aligned with the technical demands of the {target_role} position."
+                f"{years_phrase} building modular web applications, "
+                f"my background aligns directly with the technical needs of the {target_role} position."
                 f"{comp_phrase}{hl_phrase}{collab_phrase}"
             )
         base_summary = base_resume.summary if base_resume else ""
@@ -1990,7 +1986,7 @@ class TemplateEngine:
     --accent-color: #1e3a8a;
     --accent-light: #2563eb;
     --text-primary: #1e293b;
-    --text-muted: #64748b;
+    --text-muted: #475569;
     --border-color: #cbd5e1;
     --border-subtle: #e2e8f0;
     --bg-page: #f8fafc;
@@ -2209,7 +2205,7 @@ class TemplateEngine:
     font-size: 9.5pt;
     color: var(--text-primary);
     line-height: 1.65;
-    text-align: justify;
+    text-align: left;
   }}
   .cv-scope-item {{
     margin-bottom: 14px;

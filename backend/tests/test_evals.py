@@ -240,6 +240,27 @@ class TestEvaluationFramework(unittest.TestCase):
             self.assertTrue(ne_cp.passed, f"Noise Elimination failed: {ne_cp.message}")
         asyncio.run(run())
 
+    def test_anti_ai_slop_and_ats_parse_checkpoints(self):
+        """Verifies NoiseElimination and AtsFormatting catch AI-slop tails, clichés, justified CSS, and date/location emojis."""
+        sloppy = self.base_resume.model_copy(deep=True)
+        sloppy.summary = "Results-driven dynamic leader leveraging cutting-edge seamless synergy."
+        sloppy.experience[0].highlights = [
+            "Built Angular modules, ensuring seamless integration across distributed squads.",
+            "Designed API layers, enabling optimal performance for global customers.",
+            "Created UI widgets, driving cross-functional collaboration across engineering teams.",
+        ]
+        ne_res = NoiseEliminationCheckpoint.evaluate(sloppy, "<html></html>", self.sample_case)
+        self.assertFalse(ne_res.passed)
+        self.assertTrue(any("AI cliché" in lk or "participial" in lk for lk in ne_res.details["leaks"]))
+
+        bad_html = "<html><style>.letter-text { text-align: justify; } @media print {}</style><body><h2>Experience</h2><p>📅 2024 📍 NYC</p><strong>Skills</strong><div style='border-bottom:1px solid #000' class='experience-entry'>Education</div></body></html>"
+        ats_res = AtsFormattingCheckpoint.evaluate(self.base_resume, bad_html, self.sample_case)
+        self.assertFalse(ats_res.passed)
+        joined = " ".join(ats_res.details["defects"])
+        self.assertIn("text-align: justify", joined)
+        self.assertIn("emojis", joined)
+        self.assertIn("@page", joined)
+
 
 if __name__ == "__main__":
     unittest.main()

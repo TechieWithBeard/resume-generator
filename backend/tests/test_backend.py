@@ -2508,6 +2508,29 @@ Strong computer science fundamentals: data structures, algorithms, design patter
         for h in exps_copy[0].highlights:
             self.assertNotIn("dynamic", h.lower())
 
+        # 3. Participial tail stripping & em-dash / AI-verb elimination while preserving quantified tails
+        slop_exps = [
+            ExperienceItem(
+                role="Frontend Engineer",
+                company="Beta Tech",
+                period="2022 - 2024",
+                highlights=[
+                    "Spearheaded React migration — resulting in seamless scalability, ensuring optimal performance across teams.",
+                    "Orchestrated CI optimization in Nx, cutting build times by 35%.",
+                    "Pioneered Playwright regression suite, leveraging modern standards for enterprise workflows.",
+                ],
+            )
+        ]
+        generator_chain._diversify_bullet_openers(slop_exps)
+        cleaned_b0, cleaned_b1, cleaned_b2 = slop_exps[0].highlights
+        self.assertNotIn("—", cleaned_b0)
+        self.assertNotIn("seamless", cleaned_b0.lower())
+        self.assertNotIn("ensuring optimal", cleaned_b0.lower())
+        self.assertIn("35%", cleaned_b1)  # Metric tail MUST be preserved!
+        self.assertNotIn("leveraging", cleaned_b2.lower())
+        self.assertFalse(cleaned_b1.lower().startswith("orchestrated"))
+        self.assertFalse(cleaned_b2.lower().startswith("pioneered"))
+
 
 if __name__ == "__main__":
     unittest.main()

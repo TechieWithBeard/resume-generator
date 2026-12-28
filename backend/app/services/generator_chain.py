@@ -36,10 +36,10 @@ class GeneratorChain:
         "us": {
             "label": "United States (US)",
             "prompt_directive": (
-                "REGIONAL TASTE & TONE (UNITED STATES): Write in crisp, outcome-driven American English. "
+                "REGIONAL TASTE & TONE (UNITED STATES): Write in crisp, direct American English. "
                 "Lead summary and bullets with measurable business/engineering impact (velocity, build-time savings, "
-                "scale, revenue/latency outcomes upfront), high-ownership action verbs (Architected, Spearheaded, Cut, Shipped), "
-                "concise scannable phrasing without filler, and autonomous execution framing."
+                "scale, revenue/latency outcomes upfront), grounded active verbs (Built, Shipped, Cut, Reduced, Automated), "
+                "concise scannable phrasing without AI filler, and clear ownership."
             ),
             "summary_style": "metric-first executive impact and rapid product delivery",
             "bullet_boost_terms": ["%", "25–35%", "30–40%", "cut", "reduced", "shipped", "latency", "scale", "ownership"],
@@ -113,45 +113,98 @@ class GeneratorChain:
     }
 
     _VERB_SYNONYM_POOLS: Dict[str, List[str]] = {
-        "architected": ["Engineered", "Designed", "Built", "Spearheaded", "Established", "Modernized", "Structured"],
-        "led": ["Spearheaded", "Directed", "Drove", "Orchestrated", "Championed", "Owned"],
-        "developed": ["Engineered", "Built", "Implemented", "Delivered", "Crafted", "Programmed"],
-        "designed": ["Architected", "Crafted", "Built", "Structured", "Formulated", "Shaped"],
-        "built": ["Engineered", "Created", "Implemented", "Delivered", "Established", "Structured"],
+        "architected": ["Built", "Engineered", "Designed", "Created", "Established", "Modernized", "Structured"],
+        "spearheaded": ["Led", "Built", "Directed", "Drove", "Automated", "Delivered", "Shipped"],
+        "orchestrated": ["Coordinated", "Led", "Automated", "Built", "Integrated", "Directed"],
+        "pioneered": ["Introduced", "Built", "Created", "Launched", "Designed", "Implemented"],
+        "led": ["Directed", "Drove", "Built", "Managed", "Owned", "Guided"],
+        "developed": ["Built", "Engineered", "Implemented", "Delivered", "Created", "Programmed"],
+        "designed": ["Built", "Structured", "Created", "Engineered", "Formulated", "Defined"],
+        "built": ["Engineered", "Created", "Implemented", "Delivered", "Established", "Shipped"],
         "delivered": ["Shipped", "Executed", "Released", "Built", "Engineered", "Completed"],
         "implemented": ["Built", "Engineered", "Delivered", "Integrated", "Deployed", "Rolled out"],
-        "created": ["Built", "Engineered", "Crafted", "Established", "Designed", "Formulated"],
-        "managed": ["Directed", "Orchestrated", "Coordinated", "Led", "Governed", "Supervised"],
-        "spearheaded": ["Led", "Championed", "Pioneered", "Drove", "Orchestrated", "Directed"],
-        "engineered": ["Built", "Architected", "Implemented", "Developed", "Designed", "Delivered"],
+        "created": ["Built", "Engineered", "Established", "Designed", "Defined", "Automated"],
+        "managed": ["Directed", "Coordinated", "Led", "Maintained", "Owned", "Ran"],
+        "engineered": ["Built", "Implemented", "Developed", "Designed", "Delivered", "Shipped"],
         "established": ["Standardized", "Defined", "Built", "Formalized", "Instituted", "Launched"],
     }
 
+    _PARTICIPIAL_TAIL_RE = re.compile(
+        r",\s+(?:ensuring|enabling|driving|enhancing|leveraging|fostering|facilitating|"
+        r"streamlining|elevating|unlocking|empowering|maximizing|supporting|lowering|"
+        r"improving|increasing|decreasing|reducing|accelerating|resulting\s+in|"
+        r"and\s+(?:ensuring|enabling|driving|enhancing|supporting|lowering|improving))\b[^,]*\.?$",
+        flags=re.IGNORECASE,
+    )
+
     _CLICHE_PATTERNS: List[Tuple[str, str]] = [
-        (r"^(?:highly\s+skilled|accomplished|results-driven|detail-oriented|versatile|passionate|dynamic)\s+", ""),
-        (r"\bproven\s+track\s+record\s+of\b", "demonstrated experience"),
-        (r"\bproven\s+track\s+record\b", "verified track record"),
+        (r"^(?:highly\s+skilled|accomplished|results-driven|detail-oriented|versatile|passionate|dynamic|visionary)\s+", ""),
+        (r"\bproven\s+track\s+record\s+of\b", "documented experience"),
+        (r"\bproven\s+track\s+record\b", "documented experience"),
+        (r"\bverified\s+track\s+record\b", "verified experience"),
         (r"\badept\s+at\b", "experienced in"),
         (r"\bpassionate\s+about\b", "focused on"),
-        (r"\bresults-driven\b", "outcome-focused"),
+        (r"\bresults-driven\b", "practical"),
+        (r"\boutcome-focused\b", "practical"),
         (r"\bhighly\s+skilled\b", "experienced"),
-        (r"\bdetail-oriented\b", "rigorous"),
+        (r"\bdetail-oriented\b", "thorough"),
         (r"\bdynamic\s+frame-src\b", "tenant-scoped runtime frame-src"),
-        (r"\bdynamic\b", "adaptive"),
-        (r"\bworld-class\b", "enterprise-grade"),
-        (r"\bself-starter\b", "autonomous contributor"),
+        (r"\bdynamic\b", "runtime"),
+        (r"\bcutting-edge\b", "modern"),
+        (r"\bstate-of-the-art\b", "modern"),
+        (r"\bmission-critical\b", "core"),
+        (r"\bseamless(?:ly)?\b", "reliable"),
+        (r"\btransformative\b", "significant"),
+        (r"\brobust\b", "reliable"),
+        (r"\bleveraged\b", "used"),
+        (r"\bleveraging\b", "using"),
+        (r"\bfostered\b", "built"),
+        (r"\bnavigated\b", "resolved"),
+        (r"\bworld-class\b", "production"),
+        (r"\benterprise-grade\b", "production"),
+        (r"\bhigh-velocity\b", "fast-paced"),
+        (r"\bhigh-impact\b", "measurable"),
+        (r"\bhit\s+the\s+ground\s+running\b", "contribute quickly"),
+        (r"\bresonates\s+strongly\b", "aligns closely"),
+        (r"\bunwavering\s+focus\b", "clear focus"),
+        (r"\bsyn(?:ergy|ergies)\b", "coordination"),
+        (r"\bself-starter\b", "independent contributor"),
+        (r"\bfurthermore,\s*", ""),
         (r"\bcollge\b", "College"),
         (r"\bteh\b", "the"),
     ]
 
     @classmethod
+    def _strip_ai_participial_tails(cls, text: str) -> str:
+        """Removes vague LLM participial filler suffixes (', ensuring...', ', driving...') unless they carry concrete numbers."""
+        working = (text or "").strip()
+        if not working:
+            return working
+        for _ in range(3):
+            m = cls._PARTICIPIAL_TAIL_RE.search(working)
+            if not m:
+                break
+            tail = m.group(0)
+            # Never strip clauses containing quantitative facts or metrics
+            if re.search(r"(\d+%|\d+x|\b\d+\+|\$\d|\d+\s*(?:ms|s|apps|teams|users|hours|hrs|engineers|devs))", tail, re.I):
+                break
+            candidate = working[:m.start()].strip(" ,;—–-")
+            if len(candidate) < 35:
+                break
+            working = candidate
+        return working
+
+    @classmethod
     def _scrub_cliches_and_typos(cls, text: str) -> str:
-        """Removes Resume-Worded-flagged buzzwords/clichés and unambiguous typos while keeping facts intact."""
+        """Removes ChatGPT/ATS-flagged buzzwords, prose em-dashes, and unambiguous typos while keeping facts intact."""
         cleaned = re.sub(r"\s+", " ", (text or "").strip())
         if not cleaned:
             return cleaned
         for pat, rep in cls._CLICHE_PATTERNS:
             cleaned = re.sub(pat, rep, cleaned, flags=re.IGNORECASE)
+        # Replace LLM em-dash interruptions in prose with plain commas while keeping date/company separators untouched elsewhere
+        cleaned = re.sub(r"\s+—\s+", ", ", cleaned)
+        cleaned = re.sub(r"([A-Za-z0-9])—([A-Za-z])", r"\1, \2", cleaned)
         cleaned = re.sub(r"\s+", " ", cleaned).strip(" ,;")
         if cleaned:
             cleaned = cleaned[0].upper() + cleaned[1:]
@@ -160,17 +213,18 @@ class GeneratorChain:
     @classmethod
     def _diversify_bullet_openers(cls, experience: List[ExperienceItem]) -> int:
         """
-        Ensures no opening action verb repeats excessively across experience bullets
-        (max 1x per company, max 2x globally across the resume) without altering factual claims.
+        Ensures human verb variety: swaps overused AI verbs ('Spearheaded', 'Orchestrated', 'Architected')
+        and prevents any verb from repeating across bullets (max 1x per company, max 2x globally).
         """
         global_counts: Dict[str, int] = {}
         rephrased_count = 0
+        always_swap_ai_verbs = {"spearheaded", "orchestrated", "pioneered"}
 
         for exp in experience:
             company_counts: Dict[str, int] = {}
             new_highlights: List[str] = []
             for h in exp.highlights or []:
-                text = cls._scrub_cliches_and_typos(h)
+                text = cls._strip_ai_participial_tails(cls._scrub_cliches_and_typos(h))
                 if not text:
                     continue
                 m = re.match(r"^([A-Za-z]+)\b(.*)$", text)
@@ -185,11 +239,13 @@ class GeneratorChain:
                 c_count = company_counts.get(fw_low, 0)
                 g_count = global_counts.get(fw_low, 0)
 
-                if (c_count >= 1 or g_count >= 2) and fw_low in cls._VERB_SYNONYM_POOLS:
-                    # Choose first synonym not already used in this company and minimally used globally
+                should_swap = (
+                    fw_low in cls._VERB_SYNONYM_POOLS
+                    and (c_count >= 1 or g_count >= 2 or fw_low in always_swap_ai_verbs)
+                )
+                if should_swap:
                     candidates = cls._VERB_SYNONYM_POOLS[fw_low]
                     chosen = None
-                    # Avoid awkward "Spearheaded and led" if rest already starts with "and led"
                     rest_low = rest.lstrip().lower()
                     for cand in candidates:
                         c_low = cand.lower()
@@ -202,9 +258,7 @@ class GeneratorChain:
                         chosen = min(candidates, key=lambda c: (company_counts.get(c.lower(), 0), global_counts.get(c.lower(), 0)))
                     if chosen:
                         if fw_low == "architected" and rest_low.startswith("and led "):
-                            chosen = "Spearheaded"
-                            rest = rest_low.replace("and led ", " ", 1) if rest.lstrip().lower().startswith("and led ") else rest
-                            # Preserve original casing of rest after "and led"
+                            chosen = "Led" if company_counts.get("led", 0) == 0 else "Directed"
                             rest = re.sub(r"^\s+and\s+led\b", "", rest, flags=re.IGNORECASE)
                         text = f"{chosen}{rest}"
                         fw_low = chosen.lower()
@@ -2050,7 +2104,7 @@ class GeneratorChain:
                 if any(w in h_low for w in ["widget and ui libraries", "shared widget", "reusable ui"]):
                     clean_h = re.sub(
                         r"(?i)(?:designed and migrated|decomposed high-level architecture into) (?:shared )?(?:widget and ui|reusable ui and widget) libraries",
-                        "Architected reusable frontend modules, components, and shared UI libraries applying solid Object-Oriented Programming (OOP) principles",
+                        "Built reusable frontend modules, components, and shared UI libraries using Object-Oriented Programming (OOP) principles",
                         clean_h
                     )
 
@@ -2059,7 +2113,7 @@ class GeneratorChain:
                 if "full-stack features involving angular and .net" in h_low:
                     clean_h = re.sub(
                         r"(?i)worked on full-stack features involving angular and \.net",
-                        "Integrated frontend applications with backend systems through robust REST APIs in an enterprise Angular and .NET environment",
+                        "Integrated frontend applications with backend REST APIs across an Angular and .NET codebase",
                         clean_h
                     )
 
@@ -2068,7 +2122,7 @@ class GeneratorChain:
                 if "lead angular migration" in h_low or "v15 to v20" in h_low:
                     clean_h = re.sub(
                         r"(?i)lead angular migration of entire large enterprise application from v15 to v20",
-                        "Lead enterprise Angular migration of mission-critical platform from v15 to modern Angular (v20/21+ paradigms)",
+                        "Led Angular upgrade of the core enterprise application from v15 to modern Angular (v20/21+ paradigms)",
                         clean_h
                     )
 
@@ -2083,7 +2137,7 @@ class GeneratorChain:
                     viz_lib_note = "Highcharts (eCharts-compatible paradigms)" if has_echarts_req else "Highcharts"
                     clean_h = re.sub(
                         r"(?i)(?:creating|created|built) (?:reusable )?visualization widgets (?:using )?highcharts",
-                        f"Architected reusable, interactive data visualization widgets and telemetry dashboards using {viz_lib_note}, rendering complex enterprise datasets with responsive cross-browser performance",
+                        f"Built reusable interactive data visualization widgets and telemetry dashboards in {viz_lib_note} for large client datasets",
                         clean_h
                     )
 
@@ -2095,7 +2149,7 @@ class GeneratorChain:
                 if any(l in h_low for l in ["onboarding time", "modular frontend architecture", "abstraction boundaries"]):
                     clean_h = re.sub(
                         r"(?i)refined and standardized modular frontend architecture and abstraction boundaries,\s*reducing onboarding time for new developers and lowering long-term maintenance overhead",
-                        "Provided technical leadership and architectural guidance, establishing modular frontend architecture, design patterns, and coding standards that lowered maintenance overhead and accelerated developer onboarding",
+                        "Defined modular frontend architecture, design patterns, and coding standards, reducing new-developer onboarding time and long-term maintenance effort",
                         clean_h
                     )
 
@@ -2153,7 +2207,7 @@ class GeneratorChain:
                 score += 6
         # Prioritize technical leadership / architecture / design systems if requested
         if any(k in all_req_low for k in ["technical leadership", "architecture", "lead", "architectural", "mentoring", "design systems"]):
-            if any(l in h_low for l in ["technical leadership", "architected", "spearheaded", "ownership", "governance", "shared widget", "design systems", "scalable"]):
+            if any(l in h_low for l in ["technical leadership", "ownership", "governance", "shared widget", "design systems", "scalable", "migration"]):
                 score += 4
         # Regional taste boost (US = metrics/velocity, Europe = quality/accessibility/collaboration, India = scale/migrations/leadership)
         reg_terms = GeneratorChain._REGION_TONE_PROFILES.get(target_region, {}).get("bullet_boost_terms") or []
@@ -2342,8 +2396,11 @@ class GeneratorChain:
                 )
         else:
             top_matches = ", ".join(audit.direct_matches[:4]) if audit.direct_matches else "Scalable Architecture & Modern Web Platforms"
-            achievements = self._extract_candidate_achievements(base, audit, max_items=2)
-            achieve_phrase = f" Measurable impact: {'; '.join(achievements)}." if achievements else ""
+            achievements = [
+                self._strip_ai_participial_tails(a)
+                for a in self._extract_candidate_achievements(base, audit, max_items=2)
+            ]
+            achieve_phrase = f" Key outcomes include {'; '.join(achievements)}." if achievements else ""
             collab_scope = self._get_candidate_collaboration_scope(base)
 
             has_lead = any(w in target_role.lower() for w in ["lead", "architect", "staff", "principal"])
@@ -2354,27 +2411,27 @@ class GeneratorChain:
             target_alignment_clause = f", aligned for {target_role} initiatives" if is_title_promotion else ""
 
             if doc_type == "cv":
-                company_target = f" targeting {company}'s platform ecosystem" if company else ""
+                company_target = f" for {company}'s platform team" if company else ""
                 tailored_summary = (
-                    f"{summary_role} ({years_exp}) specializing in {top_matches} — designing "
+                    f"{summary_role} ({years_exp}) specializing in {top_matches} to design "
                     f"accessible, reliable enterprise software platforms{leadership_phrase}{viz_phrase}{target_alignment_clause}{company_target}."
-                    f"{achieve_phrase} Experienced partnering with {collab_scope} on engineering governance, mentoring, and production delivery."
+                    f"{achieve_phrase} Experienced working with {collab_scope} on architecture reviews, mentoring, and production delivery."
                 )
             elif target_region == "us":
                 tailored_summary = (
-                    f"{summary_role} ({years_exp}) shipping scalable web applications across {top_matches}"
+                    f"{summary_role} ({years_exp}) shipping web applications across {top_matches}"
                     f"{leadership_phrase}{viz_phrase}{target_alignment_clause}{company_phrase}."
-                    f"{achieve_phrase} Built for high ownership, rapid iteration, and measurable production reliability."
+                    f"{achieve_phrase} Focused on direct ownership, fast iteration, and measurable production reliability."
                 )
             elif target_region == "europe":
                 tailored_summary = (
-                    f"{summary_role} ({years_exp}) crafting maintainable, accessible, and well-tested {top_matches} web architectures"
+                    f"{summary_role} ({years_exp}) building maintainable, accessible, and well-tested {top_matches} web applications"
                     f"{leadership_phrase}{viz_phrase}{target_alignment_clause}{company_phrase}."
-                    f"{achieve_phrase} Experienced collaborating with {collab_scope} on sustainable, modular codebases."
+                    f"{achieve_phrase} Experienced collaborating with {collab_scope} on clean, modular codebases."
                 )
             elif target_region == "india":
                 tailored_summary = (
-                    f"{summary_role} ({years_exp}) leading enterprise-scale {top_matches} modernizations and modular UI architectures"
+                    f"{summary_role} ({years_exp}) leading enterprise-scale {top_matches} upgrades and modular UI systems"
                     f"{leadership_phrase}{viz_phrase}{target_alignment_clause}{company_phrase}."
                     f"{achieve_phrase} Experienced mentoring engineering squads and owning end-to-end production releases."
                 )
@@ -2382,7 +2439,7 @@ class GeneratorChain:
                 tailored_summary = (
                     f"{summary_role} ({years_exp}) building enterprise-scale {top_matches} web platforms"
                     f"{leadership_phrase}{viz_phrase}{target_alignment_clause}{company_phrase}."
-                    f"{achieve_phrase} Focused on modular frontend architecture, automated testing quality, and fast user experiences."
+                    f"{achieve_phrase} Focused on modular frontend architecture, automated testing, and responsive user interfaces."
                 )
 
         # Re-prioritize skills and enrich with inherent matches from JD
@@ -2607,24 +2664,19 @@ class GeneratorChain:
 
         if "rentman" in clean_comp.lower():
             p1 = (
-                "Rentman's mission to transform how the global event and entertainment production industry plans and executes complex "
-                "operations resonates strongly with my engineering philosophy. Developing high-concurrency cloud software that handles "
-                "real-time resource scheduling, inventory tracking, and complex logistics requires frontend systems that are not only "
-                "blazingly fast and responsive, but dependable under intense operational pressure."
+                "Rentman's work building scheduling, inventory, and production planning tools for live events directly matches my background in complex web applications. "
+                "Software managing real-time logistics needs fast rendering, predictable state management, and reliable offline/network error handling under daily operational load."
             )
             if has_dutch_exp:
                 p2 = (
-                    "I am particularly drawn to your product-minded engineering culture centered in Utrecht, which champions craftsmanship, "
-                    "architectural autonomy, and direct user feedback. Having collaborated extensively with Dutch engineering organizations—including "
-                    "Netherlands-based enterprise client Maistering B.V.—I have developed a deep appreciation for the pragmatic, high-ownership, and "
-                    "craftsmanship-driven culture of Dutch technology teams. Joining Rentman represents an inspiring opportunity to bring this "
-                    "architectural discipline and collaborative energy to your core platform, accelerating modern web capabilities for event professionals worldwide."
+                    "Your engineering culture in Utrecht stands out for its focus on product craft and clear ownership. "
+                    "Having worked closely with Dutch teams at Maistering B.V., I value the direct communication and practical engineering standards common in Netherlands product organizations. "
+                    "I look forward to bringing that frontend architecture and testing experience to Rentman's web platform."
                 )
             else:
                 p2 = (
-                    "I am particularly drawn to your product-minded engineering culture, which champions craftsmanship, architectural autonomy, "
-                    "and continuous user iteration. Joining Rentman represents an inspiring opportunity to contribute to mission-critical platforms "
-                    "alongside a forward-thinking team dedicated to building intuitive, high-craftsmanship software."
+                    "Your engineering culture stands out for its focus on product craft, direct user feedback, and clear ownership. "
+                    "Joining Rentman is a strong match for my experience building maintainable frontend applications and design systems."
                 )
             return f"{p1}\n\n{p2}"
 
@@ -2633,12 +2685,12 @@ class GeneratorChain:
         if any(w in raw_summary.lower() for w in ["interview", "recruitment", "call with", "process", "office (", "mins)"]):
             raw_summary = ""
 
-        domain = research.get("tech_focus") or research.get("domain_hint") or "scalable, high-performance cloud software platforms"
-        summary_statement = raw_summary or f"{clean_comp}'s commitment to building impactful, reliable software in {domain}"
+        domain = research.get("tech_focus") or research.get("domain_hint") or "cloud software platforms"
+        summary_statement = raw_summary or f"{clean_comp}'s focus on building practical, reliable software in {domain}"
 
         p1 = (
-            f"{summary_statement.rstrip('.')}. Building scalable, user-centric web platforms that handle complex workflows demands robust "
-            f"architectural foundations, deliberate performance optimization, and an unwavering focus on user experience."
+            f"{summary_statement.rstrip('.')}. Building complex web applications requires clean component boundaries, "
+            f"steady performance tuning, and accessible interfaces."
         )
 
         eu_companies = [
@@ -2652,26 +2704,25 @@ class GeneratorChain:
         ) or "netherlands" in (base.summary or "").lower()
 
         if is_dutch and has_dutch_exp:
-            dutch_ref = f"including {eu_companies[0]}" if eu_companies else "including Netherlands-based enterprise partners"
+            dutch_ref = f"including {eu_companies[0]}" if eu_companies else "including Netherlands-based client teams"
             culture_note = (
-                f"Having collaborated extensively with Dutch enterprise organizations—{dutch_ref}—I "
-                "deeply appreciate the direct communication, pragmatic craftsmanship, and architectural autonomy that define Dutch engineering teams."
+                f"Having worked extensively with Dutch engineering organizations ({dutch_ref}), I value "
+                "the direct communication, practical craftsmanship, and clear ownership typical of Netherlands product teams."
             )
         elif is_european and eu_companies:
             eu_ref = f"including {', '.join(eu_companies[:2])}"
             culture_note = (
-                f"Having led engineering initiatives across distributed European organizations ({eu_ref}), "
-                "I thrive in collaborative, high-autonomy environments that prioritize architectural clarity and cross-functional momentum."
+                f"Having worked across distributed European teams ({eu_ref}), "
+                "I work well in collaborative environments that value clean architecture and steady delivery."
             )
         else:
             culture_note = (
-                "I thrive in product-minded environments that value architectural autonomy, proactive ownership, and high code quality."
+                "I work best in product teams that prioritize clear code quality, direct ownership, and practical problem solving."
             )
 
         p2 = (
-            f"I am energized by your commitment to technical rigor and collaborative problem-solving. {culture_note} "
-            f"Joining {clean_comp} presents an exceptional opportunity to bring my experience in modern reactive architectures "
-            f"to your engineering organization, driving high-impact solutions for your users."
+            f"{culture_note} Joining {clean_comp} is a strong opportunity to apply my frontend architecture and testing background "
+            f"to build reliable products for your users."
         )
         return f"{p1}\n\n{p2}"
 
@@ -2684,39 +2735,37 @@ class GeneratorChain:
     ) -> str:
         clean_comp = company.strip() if company else "the organization"
         if audit.is_low_match:
-            top_skills = "scalable system architecture, automated testing, and disciplined software governance"
-            role_intent = f"the technical challenges of the {target_role} initiatives"
+            top_skills = "modular frontend architecture, automated testing, and disciplined engineering workflows"
+            role_intent = f"the technical scope of the {target_role} role"
         else:
-            top_skills = ", ".join(audit.direct_matches[:3]) if audit.direct_matches else "modern software architecture and engineering excellence"
-            role_intent = f"the technical objectives of the {target_role} position"
+            top_skills = ", ".join(audit.direct_matches[:3]) if audit.direct_matches else "modern frontend architecture"
+            role_intent = f"the technical goals of the {target_role} role"
 
         years_exp = self._extract_experience_years(base)
         years_phrase = (
-            f"With over {years_exp} of hands-on software architecture and engineering leadership"
+            f"With {years_exp} of hands-on software engineering experience"
             if "+" in years_exp or "year" in years_exp
-            else f"With {years_exp} of hands-on software architecture and engineering leadership"
+            else f"With {years_exp} of software engineering experience"
         )
         recent_companies = self._extract_recent_companies(base)
-        comp_context = f"In my recent work with {' and '.join(recent_companies[:2])}, " if recent_companies else "Throughout my recent engineering engagements, "
+        comp_context = f"At {' and '.join(recent_companies[:2])}, " if recent_companies else "In my recent roles, "
 
         achievements = self._extract_candidate_achievements(base, audit, max_items=2)
         if achievements:
-            achieve_statement = f"I demonstrated a proven track record delivering results: {'; '.join(achievements)}."
+            achieve_statement = f"key outcomes included {'; '.join(achievements)}."
         else:
-            achieve_statement = "I spearheaded platform modernizations, elevated technical governance, and accelerated delivery velocity."
+            achieve_statement = "I led major framework upgrades, standardized component libraries, and improved automated test coverage."
 
         collab_scope = self._get_candidate_collaboration_scope(base)
 
         p1 = (
-            f"{years_phrase}, I bring a verified track record that "
-            f"directly accelerates {role_intent} at {clean_comp}. {comp_context}"
-            f"{achieve_statement}"
+            f"{years_phrase}, I bring practical skills aligned with {role_intent} at {clean_comp}. "
+            f"{comp_context}{achieve_statement}"
         )
         p2 = (
-            f"Furthermore, my extensive experience collaborating across {collab_scope} ensures seamless cross-functional "
-            f"communication, proactive code quality governance, and immediate technical velocity. Having modernized legacy platforms into "
-            f"resilient, modular systems using {top_skills}, I am equipped to dive in from day one—elevating engineering standards, "
-            f"optimizing performance, and executing your platform roadmap with confidence."
+            f"Working across {collab_scope} has given me experience keeping cross-team codebases maintainable and well-tested. "
+            f"Having upgraded legacy platforms into modular systems using {top_skills}, I can ramp up quickly on {clean_comp}'s stack, "
+            f"improve build and runtime performance, and ship dependable features."
         )
         return f"{p1}\n\n{p2}"
 
@@ -2730,32 +2779,29 @@ class GeneratorChain:
         human_guidance: Optional[Dict[str, Any]] = None,
     ) -> str:
         """
-        Synthesizes a high-impact, authentic, concise note (140-200 words) for the hiring team
-        explaining why the candidate is interested in working there and how their verified background delivers immediate value.
-        Perfect for LinkedIn Easy Apply 'Message to the hiring team' and application cover notes.
+        Synthesizes an authentic, plain-spoken, concise note (140-200 words) for the hiring team
+        without AI buzzwords or cliché filler.
         """
         clean_comp = (company_research.get("company_name") if company_research else None) or company or "your team"
-        culture = (company_research.get("culture") if company_research else None) or "engineering excellence and high-velocity innovation"
+        culture = (company_research.get("culture") if company_research else None) or "clear engineering ownership and reliable product delivery"
         mission = (company_research.get("mission") if company_research else None)
 
-        matched_str = ", ".join(audit.direct_matches[:3]) if audit.direct_matches else "modern software architecture and reactive web platforms"
+        matched_str = ", ".join(audit.direct_matches[:3]) if audit.direct_matches else "modern web architecture"
 
-        # Paragraph 1: Authentic enthusiasm and alignment with company mission
-        p1 = f"Hi {clean_comp} Hiring Team,\n\nI am writing to express my strong enthusiasm for the {target_role} role at {clean_comp}."
+        p1 = f"Hi {clean_comp} Hiring Team,\n\nI am applying for the {target_role} position at {clean_comp}."
         if mission and len(mission.strip()) > 15:
             clean_mission = mission.strip().rstrip(".")
             if len(clean_mission) > 130:
                 clean_mission = clean_mission[:130].rsplit(" ", 1)[0]
-            p1 += f" I have been following {clean_comp}'s work in {clean_mission} and am particularly drawn to your focus on {culture}."
+            p1 += f" Your work in {clean_mission} and focus on {culture} align closely with the systems I enjoy building."
         else:
-            p1 += f" I am drawn to {clean_comp}'s engineering culture, technical ambition, and focus on {culture}."
+            p1 += f" Your focus on {culture} aligns closely with the engineering environments where I do my best work."
 
-        # Paragraph 2: Core verified track record & direct relevance (Dynamically extracted)
         years_exp = self._extract_experience_years(base)
         years_phrase = (
-            f"With over {years_exp} of engineering experience"
+            f"Over {years_exp} in production software development"
             if "+" in years_exp or "year" in years_exp
-            else f"With {years_exp} engineering experience"
+            else f"Across {years_exp} in software development"
         )
         collab_scope = self._get_candidate_collaboration_scope(base)
         achievements = self._extract_candidate_achievements(base, audit, max_items=2)
@@ -2763,9 +2809,8 @@ class GeneratorChain:
         if achievements:
             achieve_text = "; ".join(achievements)
             p2 = (
-                f"{years_phrase}, my track record centers on delivering verified, high-impact solutions—"
-                f"including {achieve_text}. Having collaborated closely across {collab_scope}, "
-                f"I bring deep hands-on mastery in {matched_str}."
+                f"{years_phrase}, my recent work includes {achieve_text}. "
+                f"Working closely with {collab_scope}, I bring hands-on experience in {matched_str}."
             )
         else:
             summary_clean = re.sub(
@@ -2774,16 +2819,14 @@ class GeneratorChain:
                 base.summary or "",
                 flags=re.I,
             ).strip()
-            summary_snippet = summary_clean[:180].rstrip(".") if summary_clean else "delivering robust, high-performance software systems"
+            summary_snippet = summary_clean[:180].rstrip(".") if summary_clean else "delivering maintainable web applications"
             p2 = (
-                f"{years_phrase}, my background centers on {summary_snippet}. "
-                f"Having collaborated closely across {collab_scope}, I bring deep hands-on mastery in {matched_str}."
+                f"{years_phrase}, my work centers on {summary_snippet}. "
+                f"Collaborating with {collab_scope}, I bring hands-on experience in {matched_str}."
             )
 
-        # Paragraph 3: Why this role & excitement
         p3 = (
-            f"What excites me most about {clean_comp} is the opportunity to solve meaningful scale challenges while upholding "
-            f"rigorous code quality and developer velocity. I would love to bring this high-ownership mindset to your team."
+            f"I would welcome the chance to help {clean_comp} solve upcoming frontend scale challenges while keeping code quality and test coverage dependable."
         )
 
         # Sign-off with contact details
@@ -2845,10 +2888,10 @@ class GeneratorChain:
                     "Your mission is to craft an authentic, compelling 'Message to the Hiring Team' "
                     "(answering: 'Let the company know about your interest working there') with STRICT ZERO HALLUCINATION.\n\n"
                     "STRICT CONSTRAINTS:\n"
-                    "1. Length: Exactly 140 to 200 words (fits LinkedIn Easy Apply & Greenhouse limits).\n"
-                    "2. Express genuine, specific interest in the target company's mission and engineering challenges.\n"
-                    "3. Highlight candidate's actual verified achievements and metrics directly from the provided profile (never invent numbers, companies, or projects), connecting them to the target role.\n"
-                    "4. STRICT ZERO HALLUCINATION: Only reference candidate's verified background. Never invent tools, skills, or employers.\n"
+                    "1. Length: 140 to 200 words (fits LinkedIn Easy Apply & Greenhouse limits).\n"
+                    "2. Plain human engineering voice: write directly and specifically about the company's product/engineering work without AI buzzwords ('resonates strongly', 'synergy', 'thrive', 'world-class', 'robust', 'proven track record', or em-dashes '—').\n"
+                    "3. Highlight the candidate's actual verified achievements and metrics directly from the profile, connecting them to the target role.\n"
+                    "4. STRICT ZERO HALLUCINATION: Only reference verified background. Never invent tools, skills, metrics, or employers.\n"
                     "5. Output ONLY the raw plain text message with salutation and sign-off. Do not enclose in markdown code blocks."
                 )
 
@@ -3010,9 +3053,8 @@ class GeneratorChain:
                     "STRICT RULES:\n"
                     "1. ZERO HALLUCINATION: Keep 100% of the candidate's factual claims, technologies, metrics, and scope. "
                     "NEVER invent percentages, numbers, tools, or outcomes not present in the draft.\n"
-                    "2. Start with a strong past-tense (or present-tense if ongoing) engineering action verb "
-                    "(e.g., Spearheaded, Engineered, Modernized, Automated, Standardized, Optimized, Designed, Led, Implemented). NEVER use cliché buzzwords like 'dynamic', 'robust', 'world-class', or 'highly skilled'.\n"
-                    "3. Keep it crisp (1-2 lines max, ~14-28 words), preserve EVERY metric/number from the draft, and end with a period.\n"
+                    "2. Start with a concrete engineering verb (Built, Shipped, Cut, Reduced, Migrated, Automated, Designed, Led, Implemented, Standardized) — NEVER start with 'Spearheaded', 'Orchestrated', 'Leveraged', or 'Pioneered', and NEVER use cliché buzzwords ('dynamic', 'robust', 'world-class', 'cutting-edge', 'seamless', 'highly skilled') or em-dashes ('—').\n"
+                    "3. Avoid vague trailing participial tails (', ensuring...', ', enabling...', ', driving...'); keep ONLY concrete technical facts and metrics (12-26 words) and end with a period.\n"
                     "4. Output ONLY the rewritten bullet text—NO leading '-', '•', quotes, markdown, or explanation."
                 )
                 context_parts = []
@@ -3100,13 +3142,9 @@ class GeneratorChain:
         ]
         for pat, rep in replacements:
             cleaned = re.sub(pat, rep, cleaned)
-        # Strip trailing low-signal filler phrases that pad bullet verbosity without adding facts
-        cleaned = re.sub(
-            r",?\s*(?:enabling faster delivery across multiple teams|ensuring production-grade delivery standards|and lowering long-term maintenance overhead|supporting more frequent,\s*stable releases)\.?\s*$",
-            "",
-            cleaned,
-            flags=re.IGNORECASE,
-        ).strip(" ,;—–-")
+        # Strip trailing low-signal participial filler phrases unconditionally
+        cleaned = GeneratorChain._strip_ai_participial_tails(cleaned)
+        cleaned = GeneratorChain._scrub_cliches_and_typos(cleaned)
         if cleaned:
             cleaned = cleaned[0].upper() + cleaned[1:]
             if not cleaned.endswith((".", "!", "?")):
@@ -3574,7 +3612,7 @@ class GeneratorChain:
                     "STRICT RULES:\n"
                     "1. ZERO HALLUCINATION: Use ONLY tools, percentages, metrics, and facts present in the source highlights — NEVER drop verified numbers or invent fake metrics.\n"
                     "2. Remove redundant overlap and wordy filler tails; aim for 12-24 words per bullet.\n"
-                    "3. VARY ACTION VERBS & BAN CLICHÉS: NEVER start more than ONE bullet with the same verb (vary across Spearheaded, Engineered, Modernized, Automated, Standardized, Published, Delivered, Built, Optimized). NEVER use 'dynamic', 'robust', 'highly skilled', 'accomplished', or 'results-driven'. End each bullet with a period.\n"
+                    "3. VARY HUMAN ENGINEERING VERBS & BAN AI SLOP: NEVER start more than ONE bullet with the same verb (rotate across Built, Shipped, Cut, Reduced, Migrated, Refactored, Automated, Tested, Standardized, Published, Designed, Led). NEVER use AI cliché verbs ('Spearheaded', 'Orchestrated', 'Pioneered', 'Leveraged'), buzzwords ('dynamic', 'robust', 'seamless', 'cutting-edge', 'highly skilled', 'accomplished', 'results-driven'), em-dashes ('—'), or vague trailing participial clauses (', ensuring...', ', enabling...', ', driving...'). End each bullet with a period.\n"
                     "4. Also extract 'technologies' (ONLY concrete frameworks, languages, libraries, or cloud platforms mentioned in source highlights — NEVER security policies, architecture patterns, or methodology concepts like CSP, RAG, OOP, Agile, or Lazy Loading).\n"
                     "5. Return ONLY JSON: {\"scope\": \"...\", \"highlights\": [\"...\"], \"technologies\": [\"...\"]}"
                 )
@@ -3794,9 +3832,9 @@ class GeneratorChain:
                 "1. SOURCE OF TRUTH AS ULTIMATE FACTUAL FOUNDATION: The verified candidate Source of Truth JSON contains everything factually known about the candidate. "
                 "NEVER invent new employers, change employment dates, fabricate metrics, add unverified degrees, or claim tools absent from Source of Truth.\n"
                 f"2. {title_invariance_rule}"
-                "3. FLUID 'summary' & 'tagline' REPHRASING: Rephrase 'tagline' (<=80 chars) and 'summary' (2–3 crisp, impactful sentences, ~40–60 words) so they open directly with the candidate's title, years of experience, core JD-aligned stack, and strongest verified measurable outcome. NEVER copy the base summary verbatim, NEVER repeat phrases between 'tagline' and 'summary', and NEVER use banned buzzwords/clichés ('highly skilled', 'accomplished', 'results-driven', 'detail-oriented', 'passionate', 'dynamic', 'versatile', 'adept at', 'proven track record', 'synergy', 'world-class', 'robust').\n"
-                "4. INHERENT DOMAIN COMPETENCIES: Incorporate foundational industry competencies and terminology inherent to the candidate's verified background when requested by the JD (HTML5, CSS3, JavaScript ES6+, AJAX, JSON, RESTful Web Services, Unit Testing, Agile/Scrum, CI/CD, Design Patterns, Data Structures, High Performance & Scalability).\n"
-                "5. ACTION-VERB VARIETY & QUANTIFIED REPHRASING ('experience' & 'highlights'): Include ALL verified employers. Use each employer's 'highlights', 'skill_descriptions', and 'technologies' as factual raw material, and FLUIDLY rephrase, tweak wording, and merge repetitive bullets (~12–24 words each, unique strong verb + tech + verified metric). STRICT RULE: NEVER start more than ONE bullet in the same employer (or more than two across the whole resume) with the same opening verb (rotate across Spearheaded, Engineered, Modernized, Automated, Standardized, Published, Scaled, Delivered, Built, Optimized). Preserve EVERY verified percentage, count, latency, and scale metric from Source of Truth. Prioritize JD-requested React, Angular, TypeScript, AI/RAG, testing, and architecture bullets.\n"
+                "3. FLUID 'summary' & 'tagline' REPHRASING (HUMAN VOICE): Rephrase 'tagline' (<=80 chars) and 'summary' (2–3 plain, concrete sentences, ~40–60 words) opening directly with the candidate's title, years of experience, core JD stack, and verified outcome. Write like an experienced engineer, NOT a marketing brochure: NEVER use em-dashes ('—') in prose, and NEVER use AI-cliché buzzwords ('highly skilled', 'accomplished', 'results-driven', 'detail-oriented', 'passionate', 'dynamic', 'versatile', 'adept at', 'proven track record', 'synergy', 'world-class', 'robust', 'cutting-edge', 'seamless', 'mission-critical', 'transformative', 'leveraged', 'fostered', 'navigated').\n"
+                "4. INHERENT DOMAIN COMPETENCIES: Incorporate foundational industry competencies inherent to the candidate's verified background when requested by the JD (HTML5, CSS3, JavaScript ES6+, AJAX, JSON, RESTful Web Services, Unit Testing, Agile/Scrum, CI/CD, Design Patterns, High Performance).\n"
+                "5. ANTI-SLOP EXPERIENCE REPHRASING ('experience' & 'highlights'): Include ALL verified employers. Rephrase each bullet (~12–24 words) using grounded engineering action verbs (Built, Shipped, Cut, Reduced, Migrated, Refactored, Automated, Tested, Standardized, Published, Designed, Led, Implemented, Maintained). STRICT RULES: (a) NEVER start more than ONE bullet per employer (or two globally) with the same opening verb; (b) NEVER open bullets with ChatGPT tell verbs ('Spearheaded', 'Orchestrated', 'Pioneered', 'Leveraged'); (c) NEVER append metric-less AI participial tails (', ensuring...', ', enabling...', ', driving...', ', enhancing...', ', fostering...') — state concrete facts, tools, and verified numbers instead; (d) preserve EVERY percentage, count, latency, and scale metric from Source of Truth.\n"
                 "6. DYNAMIC SKILL REARRANGEMENT ('skills'): Preserve verified candidate skills, and ACTIVELY REARRANGE BOTH category order and the order of skills within each category so the exact stack/skills asked by this JD appear FIRST (while keeping existing category structure clean without creating a redundant flat 'Technical Skills' copy).\n"
                 "7. 'education' MANDATE: You MUST PRESERVE all verified degrees and educational institutions from the candidate base profile. DO NOT omit or return an empty 'education' array under any circumstances.\n"
                 f"{one_page_directive}"

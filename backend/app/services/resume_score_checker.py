@@ -36,12 +36,25 @@ class ResumeScoreChecker:
     }
 
     STRONG_ACTION_VERBS = {
-        "spearheaded", "architected", "engineered", "standardized", "accelerated",
-        "partnered", "published", "delivered", "automated", "mentored", "orchestrated",
-        "pioneered", "designed", "optimized", "formulated", "established", "directed",
-        "built", "led", "developed", "scaled", "modernized", "implemented", "authored",
-        "revamped", "eliminated", "transformed", "navigated", "governed"
+        "built", "shipped", "cut", "reduced", "migrated", "refactored", "automated",
+        "tested", "written", "wrote", "debugged", "configured", "maintained", "deployed",
+        "upgraded", "integrated", "resolved", "launched", "created", "designed",
+        "developed", "engineered", "standardized", "accelerated", "partnered", "published",
+        "delivered", "mentored", "established", "directed", "led", "scaled", "modernized",
+        "implemented", "authored", "revamped", "eliminated", "owned",
+        # Keep recognized verbs so legacy profiles aren't falsely marked as missing verbs,
+        # while AI_SLOP_VERBS handles overuse detection below
+        "architected", "spearheaded", "orchestrated", "pioneered", "formulated",
+        "transformed", "navigated", "governed",
     }
+
+    AI_SLOP_VERBS = {"spearheaded", "orchestrated", "pioneered", "leveraged"}
+
+    AI_PARTICIPIAL_TAIL_RE = re.compile(
+        r",\s+(?:ensuring|enabling|driving|enhancing|leveraging|fostering|facilitating|"
+        r"streamlining|elevating|unlocking|empowering|maximizing)\b[^.]*\.?$",
+        re.IGNORECASE,
+    )
 
     PERSONAL_PRONOUNS_REGEX = re.compile(
         r"(?i:\b(?:i|me|my|myself|we|our|ours)\b)|\b(?:us)\b"
@@ -56,7 +69,9 @@ class ResumeScoreChecker:
         "highly skilled", "accomplished", "results-driven", "detail-oriented",
         "passionate", "dynamic", "versatile", "adept at", "proven track record",
         "world-class", "synergy", "go-getter", "hardworking", "self-starter",
-        "thought leader", "team player",
+        "thought leader", "team player", "leveraged", "fostered", "delved",
+        "cutting-edge", "seamless", "seamlessly", "transformative",
+        "state-of-the-art", "hit the ground running", "resonates strongly", "unwavering",
     ]
 
     METRIC_REGEXES = [
@@ -311,7 +326,7 @@ class ResumeScoreChecker:
             feedback.append(f"Summary length is optimal ({length} characters).")
 
         if has_years:
-            feedback.append("Clearly states candidate seniority and years of proven track record.")
+            feedback.append("Clearly states candidate seniority and documented years of experience.")
         else:
             score -= 10
             feedback.append("Consider specifying total years of professional experience in summary.")
@@ -419,27 +434,42 @@ class ResumeScoreChecker:
                     action_verbs_used.add(fw)
                     bullets_with_action_verb += 1
 
-        # Detect repeated opening verbs (e.g. 'Architected' opening 4 of 13 bullets or >2x in one role)
+        # Detect repeated opening verbs (e.g. 'Architected' opening 4 of 13 bullets or >=3x overall)
         repeated_verbs = [
             (v, c) for v, c in verb_counts.items()
             if (c >= 3 and (c / max(1, len(all_highlights))) >= 0.22) or c >= 4
         ]
+        # Detect overused AI-slop opening verbs ('Spearheaded', 'Orchestrated', 'Pioneered', 'Leveraged' repeated >=3x)
+        ai_slop_opener_count = sum(verb_counts.get(v, 0) for v in cls.AI_SLOP_VERBS)
 
-        # Detect buzzwords & clichés across summary + highlights
-        full_text = " ".join([resume.summary or ""] + all_highlights)
+        # Detect metric-less AI participial tails (', ensuring...', ', driving...', etc.)
+        ai_participial_tails = [
+            h for h in all_highlights
+            if cls.AI_PARTICIPIAL_TAIL_RE.search(h)
+            and not any(rgx.search(cls.AI_PARTICIPIAL_TAIL_RE.search(h).group(0)) for rgx in cls.METRIC_REGEXES)
+        ]
+
+        # Detect excessive prose em-dashes ('—') across summary + cover + highlights (3+ is an LLM giveaway)
+        full_text = " ".join([resume.summary or "", getattr(resume, "why_company", None) or "", getattr(resume, "why_fit", None) or ""] + all_highlights)
+        prose_em_dashes = full_text.count("—")
+
+        # Detect buzzwords & clichés across summary + cover paragraphs + highlights
         cliches_found = [c for c in cls.BUZZWORD_CLICHES if re.search(rf"\b{re.escape(c)}\b", full_text, re.I)]
 
         deductions = (
             (len(pronoun_violations) * 20)
             + (len(weak_fillers) * 15)
             + (len(repeated_verbs) * 12)
+            + (10 if ai_slop_opener_count >= 3 else 0)
+            + (10 if len(ai_participial_tails) >= 2 else 0)
+            + (8 if prose_em_dashes >= 3 else 0)
             + (min(20, len(cliches_found) * 10) if cliches_found else 0)
         )
         verb_rate = (bullets_with_action_verb / len(all_highlights)) if all_highlights else 1.0
         if verb_rate < 0.7:
             deductions += 15
 
-        score = max(40, 100 - deductions)
+        score = max(35, 100 - deductions)
 
         feedback = []
         if pronoun_violations:
@@ -456,10 +486,18 @@ class ResumeScoreChecker:
             rep_str = ", ".join(f"'{v.title()}' ({c}x)" for v, c in repeated_verbs)
             feedback.append(f"Repetition: opening verb(s) {rep_str} repeat too often — vary action verbs across bullets.")
 
+        if ai_participial_tails:
+            feedback.append(
+                f"AI-cliché phrasing: {len(ai_participial_tails)} bullet(s) end with vague participial tails (', ensuring...', ', driving...') — replace with specific facts or numbers."
+            )
+
+        if prose_em_dashes >= 3:
+            feedback.append(f"Excessive em-dashes ({prose_em_dashes}x '—') detected in prose — replace with commas or short sentences to sound human.")
+
         if cliches_found:
             feedback.append(f"Buzzwords & clichés detected ({', '.join(cliches_found[:4])}) — replace with measurable technical outcomes.")
 
-        feedback.append(f"Employs {len(action_verbs_used)} distinct senior action verbs (e.g. {', '.join(list(action_verbs_used)[:4]).title()}).")
+        feedback.append(f"Employs {len(action_verbs_used)} distinct engineering action verbs (e.g. {', '.join(list(action_verbs_used)[:4]).title()}).")
 
         return {
             "title": "Word Choice & Action Verbs",
@@ -488,19 +526,27 @@ class ResumeScoreChecker:
 
         defects = []
         has_2col = "resume-columns" in rendered_html or "grid-template-columns" in rendered_html
-        has_skill_pills = "skill-pill" in rendered_html or "skill-badge" in rendered_html or "skill-row" in rendered_html
-        has_dividers = "border-bottom:" in rendered_html or "section-title" in rendered_html
+        has_skill_pills = (
+            "skill-pill" in rendered_html
+            or "skill-badge" in rendered_html
+            or "skill-row" in rendered_html
+            or "<strong>" in rendered_html
+        )
+        has_dividers = "border-bottom:" in rendered_html or "border-bottom-color:" in rendered_html or "section-title" in rendered_html
         has_print = "@media print" in rendered_html
-        has_justified = 'text-align: justify' in rendered_html
+        has_justified = bool(re.search(r"text-align\s*:\s*justify", rendered_html, re.IGNORECASE))
+        has_meta_emojis = bool(re.search(r"[📅📍]", rendered_html))
 
         if not has_dividers:
             defects.append("Missing crisp horizontal section dividers.")
         if not has_skill_pills:
-            defects.append("Missing scannable inline skill badges or pills.")
+            defects.append("Missing scannable categorized skill layout.")
         if not has_print:
             defects.append("Missing '@media print' stylesheet for clean PDF generation.")
         if has_justified:
             defects.append("Disruptive 'text-align: justify' detected; left-aligned text is preferred for ATS.")
+        if has_meta_emojis:
+            defects.append("Raw date/location emojis (📅/📍) detected in rendered text; replace with plain text for clean ATS date parsing.")
 
         score = max(50, 100 - (len(defects) * 20))
         feedback = []

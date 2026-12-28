@@ -188,6 +188,24 @@ class NoiseEliminationCheckpoint:
             if forbidden.lower() in combined_text or forbidden.lower() in rendered_html.lower():
                 leaks.append(f"Forbidden term detected: '{forbidden}'")
 
+        # Check AI-slop authenticity guardrails (cliché clusters & metric-less participial tails)
+        from backend.app.services.resume_score_checker import ResumeScoreChecker
+        cliche_hits = [
+            c for c in ResumeScoreChecker.BUZZWORD_CLICHES
+            if re.search(rf"\b{re.escape(c)}\b", combined_text, re.I)
+        ]
+        if len(cliche_hits) >= 3:
+            leaks.append(f"Excessive AI cliché buzzwords detected ({', '.join(cliche_hits[:4])})")
+
+        all_hl = [h for exp in tailored_resume.experience for h in exp.highlights]
+        participial_slop = sum(
+            1 for h in all_hl
+            if ResumeScoreChecker.AI_PARTICIPIAL_TAIL_RE.search(h)
+            and not any(rgx.search(ResumeScoreChecker.AI_PARTICIPIAL_TAIL_RE.search(h).group(0)) for rgx in ResumeScoreChecker.METRIC_REGEXES)
+        )
+        if participial_slop >= 3:
+            leaks.append(f"Detected {participial_slop} bullets with vague AI participial filler tails")
+
         passed = len(leaks) == 0
         score = 1.0 if passed else max(0.0, 1.0 - (0.30 * len(leaks)))
         msg = "Zero recruitment process leakage or forbidden terms detected." if passed else f"Noise elimination failed: {len(leaks)} leaked term(s)."
@@ -343,15 +361,16 @@ class AtsFormattingCheckpoint:
         if not has_entry_divider:
             defects.append("Missing experience entry structure in template HTML")
 
-        # 4. Typography & Readability Check (no text-align: justify)
-        # Note: Summary in modern template should be left-aligned
-        if 'summary-text" style="text-align: justify;' in rendered_html:
-            defects.append("Summary uses disruptive 'text-align: justify' rather than scannable left-aligned typography")
+        # 4. Typography & Readability Check (no text-align: justify anywhere, and no date/location emojis)
+        if re.search(r"text-align\s*:\s*justify", rendered_html, re.IGNORECASE):
+            defects.append("Disruptive 'text-align: justify' detected rather than scannable left-aligned typography")
+        if re.search(r"[📅📍]", rendered_html):
+            defects.append("Raw date/location emojis (📅/📍) found in rendered HTML")
 
         # 5. Print & PDF Compliance Check
         if "@media print" not in rendered_html:
             defects.append("Missing '@media print' stylesheet for clean PDF generation")
-        if "@page" not in rendered_html and "cv_executive" not in eval_case.template_id:
+        if "@page" not in rendered_html:
             defects.append("Missing '@page' print margin definition")
 
         # 6. Integrate 9-Dimension Quality Score Audit
@@ -364,6 +383,10 @@ class AtsFormattingCheckpoint:
                 target_role=eval_case.job_input.target_title,
                 job_description=eval_case.job_input.job_description,
             )
+            if quality_audit.get("passed") is False:
+                defects.append(
+                    f"ATS quality audit score below threshold ({quality_audit.get('overall_score')}/100)"
+                )
         except Exception as e:
             quality_audit = {"error": str(e)}
 

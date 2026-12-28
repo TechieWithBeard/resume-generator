@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.0.4] - 2026-12-28
+
+### Improved
+- **ATS-Clean Template Rendering:** Removed date/location/contact emoji characters (`📅`, `📍`, `✉`, `📞`, `☎`) from rendered DOM text so Workday/Greenhouse/iCIMS/PDF text extractors never corrupt dates, emails, or locations; exposed real URLs inside `cv_executive` links; removed `text-align: justify` in `cv_executive`; added `@page` margin rules to `executive`.
+- **Deep Anti-AI-Slop Generator & Evaluator Alignment:** Stripped vague LLM participial filler suffixes (`, ensuring...`, `, driving...`), prose em-dashes (`—`), and ChatGPT cliché verbs/buzzwords (`spearheaded`, `orchestrated`, `pioneered`, `leveraged`, `cutting-edge`, `seamless`, `mission-critical`, `robust`, `fostered`, `navigated`) across resume/CV prompts, `why_company`/`why_fit`, `hiring_note`, `NoiseEliminationCheckpoint`, and `AtsFormattingCheckpoint`.
+
 ## [1.0.3] - 2026-12-28
 
 ### Improved
