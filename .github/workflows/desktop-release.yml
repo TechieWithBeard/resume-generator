@@ -87,6 +87,9 @@ jobs:
             script: dist:linux
             artifact_name: linux-installers
     runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        shell: bash
     steps:
       - name: Checkout Repository
         uses: actions/checkout@v4

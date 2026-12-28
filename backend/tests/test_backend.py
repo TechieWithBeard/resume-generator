@@ -1611,12 +1611,20 @@ Strong computer science fundamentals: data structures, algorithms, design patter
                 self.assertEqual(body_typo["suggested_skill"], "React")
                 self.assertNotIn("technical_components", body_typo)
 
-                # 2. Confirming "React" generates technical components cleanly
-                st_confirmed, body_confirmed = await post_json("/api/resume/skill-components", {
-                    "skill": "React",
-                    "confirm_spelling": True,
-                    "llm_config": {"provider": "heuristic"},
-                })
+                # 2. Confirming "React" generates technical components cleanly (mocked web research for CI determinism)
+                fake_react_res = {
+                    "query": "React",
+                    "engine_used": "playwright_chrome",
+                    "sources": [{"title": "React Docs", "url": "https://react.dev/", "snippet": "React Hooks, Server Components, Concurrent Rendering, Context API, Suspense."}],
+                    "summary": "Component-based UI library with React Hooks, Server Components, Suspense, and Concurrent Rendering.",
+                    "technical_hints": ["React Hooks", "Server Components", "Concurrent Rendering", "Context API"],
+                }
+                with patch.object(BrowserToolCls, "research_skill", return_value=fake_react_res):
+                    st_confirmed, body_confirmed = await post_json("/api/resume/skill-components", {
+                        "skill": "React",
+                        "confirm_spelling": True,
+                        "llm_config": {"provider": "heuristic"},
+                    })
                 self.assertEqual(st_confirmed, 200)
                 self.assertFalse(body_confirmed.get("possible_typo", False))
                 self.assertGreaterEqual(len(body_confirmed["technical_components"]), 3)
