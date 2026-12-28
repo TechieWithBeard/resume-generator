@@ -3,15 +3,21 @@
   "productName": "Resume Architect",
   "version": "1.0.0",
   "description": "Local-First AI Resume & CV Architect Desktop App with Local Ollama Orchestration and Encrypted Credential Vault",
+  "author": "TechieWithBeard <hello@techiewithbeard.com>",
+  "homepage": "https://github.com/TechieWithBeard/resume-generator",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/TechieWithBeard/resume-generator.git"
+  },
   "main": "main.js",
   "private": true,
   "scripts": {
     "start": "electron .",
     "check": "node --check main.js && node --check preload.js",
     "pack": "electron-builder --dir",
-    "dist:mac": "electron-builder --mac",
-    "dist:win": "electron-builder --win",
-    "dist:linux": "electron-builder --linux"
+    "dist:mac": "electron-builder --mac --publish never",
+    "dist:win": "electron-builder --win --publish never",
+    "dist:linux": "electron-builder --linux --publish never"
   },
   "dependencies": {},
   "devDependencies": {
@@ -85,7 +91,9 @@
     },
     "publish": [
       {
-        "provider": "github"
+        "provider": "github",
+        "owner": "TechieWithBeard",
+        "repo": "resume-generator"
       }
     ]
   }

@@ -59,7 +59,7 @@ npm run build --prefix frontend
 echo "==> [6/6] Desktop Packaging Status"
 if [ -d "desktop/node_modules/.bin" ] && [ -x "desktop/node_modules/.bin/electron-builder" ]; then
   echo "electron-builder detected -> running unpacked directory verification build..."
-  npm --prefix desktop run pack
+  CSC_IDENTITY_AUTO_DISCOVERY=false npm --prefix desktop run pack
   echo "OK: Unpacked desktop bundle generated under dist-desktop/"
 else
   echo "INFO: desktop/node_modules not installed yet."
