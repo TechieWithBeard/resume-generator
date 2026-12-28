@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.0.2] - 2026-12-28
+
+### Fixed
+- **Packaged Electron Frontend Loading (`/` 404 fix):** Fixed `get_bundled_root()` to resolve Electron `Contents/Resources/` (`RESUME_ARCHITECT_RESOURCES_DIR` and `sys.executable.parent.parent`) when frozen via PyInstaller `--onefile`, instead of looking only inside temporary `sys._MEIPASS`.
+
 ## [1.0.1] - 2026-12-28
 
 ### Added

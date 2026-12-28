@@ -66,6 +66,7 @@ function startBackendSidecar(port) {
     PORT: String(port),
     ENV: 'production',
     PYTHONUNBUFFERED: '1',
+    RESUME_ARCHITECT_RESOURCES_DIR: projectRoot,
     RESUME_ARCHITECT_DATA_DIR: app.getPath('userData'),
     RESUME_ARCHITECT_APP_TOKEN: SESSION_APP_TOKEN,
   };

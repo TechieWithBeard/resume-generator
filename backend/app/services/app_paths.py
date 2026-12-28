@@ -11,10 +11,35 @@ from pathlib import Path
 from typing import Any, Dict, List
 
 
+def _has_bundled_frontend(root: Path) -> bool:
+    return (root / "frontend" / "dist" / "frontend" / "browser" / "index.html").is_file() or (root / "VERSION").is_file()
+
+
 def get_bundled_root() -> Path:
-    """Returns root folder containing bundled backend/ and frontend/ assets."""
-    if getattr(sys, "frozen", False) and hasattr(sys, "_MEIPASS"):
-        return Path(sys._MEIPASS)
+    """
+    Returns root folder containing bundled frontend/dist, backend/data, and VERSION.
+    Handles Electron packaged apps (extraResources -> process.resourcesPath) cleanly
+    even when the Python sidecar is frozen with PyInstaller --onefile (sys._MEIPASS).
+    """
+    env_res = (os.getenv("RESUME_ARCHITECT_RESOURCES_DIR") or "").strip()
+    if env_res:
+        p = Path(env_res)
+        if p.exists():
+            return p
+
+    if getattr(sys, "frozen", False):
+        # 1. Binary inside <Resources>/backend-bin/resume-architect-engine -> check <Resources>
+        exe_resources = Path(sys.executable).resolve().parent.parent
+        if _has_bundled_frontend(exe_resources):
+            return exe_resources
+        # 2. Current working directory spawned by Electron (cwd = process.resourcesPath)
+        cwd_path = Path.cwd()
+        if _has_bundled_frontend(cwd_path):
+            return cwd_path
+        # 3. PyInstaller internal extraction directory
+        if hasattr(sys, "_MEIPASS"):
+            return Path(sys._MEIPASS)
+
     return Path(__file__).resolve().parent.parent.parent.parent
 
 

@@ -2408,6 +2408,50 @@ Strong computer science fundamentals: data structures, algorithms, design patter
         self.assertEqual(body["latest_version"], "2.1.0")
         self.assertEqual(body["download_assets"][0]["size_mb"], 100.0)
 
+    def test_frozen_electron_bundled_root_serves_frontend_index(self):
+        """Verifies PyInstaller --onefile sidecar resolves Electron Resources frontend assets over sys._MEIPASS."""
+        import os
+        import sys
+        from backend.app.main import app
+        from backend.app.services import app_paths
+
+        with tempfile.TemporaryDirectory() as tmp:
+            res_root = Path(tmp) / "Resources"
+            browser_dir = res_root / "frontend" / "dist" / "frontend" / "browser"
+            browser_dir.mkdir(parents=True, exist_ok=True)
+            (browser_dir / "index.html").write_text("<html><title>Resume Architect</title></html>", encoding="utf-8")
+            (res_root / "VERSION").write_text("1.0.2\n", encoding="utf-8")
+            meipass_dir = Path(tmp) / "_MEI_temp"
+            meipass_dir.mkdir(parents=True, exist_ok=True)
+            fake_exe = res_root / "backend-bin" / "resume-architect-engine"
+            fake_exe.parent.mkdir(parents=True, exist_ok=True)
+            fake_exe.write_text("", encoding="utf-8")
+
+            with patch.object(sys, "frozen", True, create=True), \
+                 patch.object(sys, "_MEIPASS", str(meipass_dir), create=True), \
+                 patch.object(sys, "executable", str(fake_exe)), \
+                 patch.dict(os.environ, {"RESUME_ARCHITECT_RESOURCES_DIR": str(res_root)}):
+                self.assertEqual(app_paths.get_bundled_root().resolve(), res_root.resolve())
+
+                # Also verify without RESUME_ARCHITECT_RESOURCES_DIR via sys.executable parent.parent
+                with patch.dict(os.environ, {"RESUME_ARCHITECT_RESOURCES_DIR": ""}):
+                    self.assertEqual(app_paths.get_bundled_root().resolve(), res_root.resolve())
+
+                async def get_root():
+                    received = []
+                    async def send(msg):
+                        received.append(msg)
+                    async def receive():
+                        return {"type": "http.request", "body": b"", "more_body": False}
+                    await app({"type": "http", "method": "GET", "path": "/", "headers": []}, receive, send)
+                    st = next(m for m in received if m["type"] == "http.response.start")["status"]
+                    body = b"".join(m.get("body", b"") for m in received if m["type"] == "http.response.body").decode("utf-8")
+                    return st, body
+
+                st, html_body = asyncio.run(get_root())
+                self.assertEqual(st, 200)
+                self.assertIn("Resume Architect", html_body)
+
 
 if __name__ == "__main__":
     unittest.main()
