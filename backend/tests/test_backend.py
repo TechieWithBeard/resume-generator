@@ -251,10 +251,11 @@ class TestResumeGenerator(unittest.TestCase):
         from backend.app.services.resume_score_checker import resume_score_checker
         from backend.app.main import app
 
-        # Direct service audit
-        base = resume_store.get_base_resume().model_copy(deep=True)
+        # Direct service audit (use canonical sample_resume so test is deterministic regardless of local my_resume.json)
+        sample_profile = resume_store.get_sample_resume()
+        base = sample_profile.model_copy(deep=True)
         if base.experience and not any("highcharts" in h.lower() or "visualization" in h.lower() for h in base.experience[0].highlights):
-            base.experience[0].highlights.append("Creating reusable visualization widgets using highcharts")
+            base.experience[0].highlights.append("Built reusable visualization widgets using Highcharts across 3+ dashboards.")
         html = template_engine.render(base)
         score_data = resume_score_checker.audit(base, rendered_html=html)
         self.assertGreaterEqual(score_data["overall_score"], 85)
@@ -268,26 +269,27 @@ class TestResumeGenerator(unittest.TestCase):
 
         # ASGI GET /api/resume/score
         async def run():
-            rec_get = []
-            async def send_get(msg): rec_get.append(msg)
-            async def rec_body(): return {"type": "http.request", "body": b"", "more_body": False}
-            await app({"type": "http", "method": "GET", "path": "/api/resume/score", "headers": []}, rec_body, send_get)
-            body = next(m for m in rec_get if m["type"] == "http.response.body")["body"]
-            res = json.loads(body.decode("utf-8"))
-            self.assertIn("overall_score", res)
-            self.assertGreaterEqual(res["overall_score"], 85)
+            with patch.object(resume_store, "get_base_resume", return_value=sample_profile):
+                rec_get = []
+                async def send_get(msg): rec_get.append(msg)
+                async def rec_body(): return {"type": "http.request", "body": b"", "more_body": False}
+                await app({"type": "http", "method": "GET", "path": "/api/resume/score", "headers": []}, rec_body, send_get)
+                body = next(m for m in rec_get if m["type"] == "http.response.body")["body"]
+                res = json.loads(body.decode("utf-8"))
+                self.assertIn("overall_score", res)
+                self.assertGreaterEqual(res["overall_score"], 85)
 
-            # ASGI POST /api/resume/score
-            rec_post = []
-            async def send_post(msg): rec_post.append(msg)
-            p_payload = json.dumps({"target_role": "Senior Frontend Engineer"}).encode("utf-8")
-            async def rec_post_body(): return {"type": "http.request", "body": p_payload, "more_body": False}
-            await app({"type": "http", "method": "POST", "path": "/api/resume/score", "headers": []}, rec_post_body, send_post)
-            p_body = next(m for m in rec_post if m["type"] == "http.response.body")["body"]
-            p_res = json.loads(p_body.decode("utf-8"))
-            self.assertIn("overall_score", p_res)
-            self.assertGreaterEqual(p_res["overall_score"], 85)
-            self.assertTrue(p_res["passed"])
+                # ASGI POST /api/resume/score
+                rec_post = []
+                async def send_post(msg): rec_post.append(msg)
+                p_payload = json.dumps({"target_role": "Senior Frontend Engineer"}).encode("utf-8")
+                async def rec_post_body(): return {"type": "http.request", "body": p_payload, "more_body": False}
+                await app({"type": "http", "method": "POST", "path": "/api/resume/score", "headers": []}, rec_post_body, send_post)
+                p_body = next(m for m in rec_post if m["type"] == "http.response.body")["body"]
+                p_res = json.loads(p_body.decode("utf-8"))
+                self.assertIn("overall_score", p_res)
+                self.assertGreaterEqual(p_res["overall_score"], 85)
+                self.assertTrue(p_res["passed"])
 
         asyncio.run(run())
 
@@ -2451,6 +2453,60 @@ Strong computer science fundamentals: data structures, algorithms, design patter
                 st, html_body = asyncio.run(get_root())
                 self.assertEqual(st, 200)
                 self.assertIn("Resume Architect", html_body)
+
+    def test_verb_diversity_cliche_scrubbing_and_strict_ats_scorer(self):
+        """Verifies repeated opening verbs & buzzword clichés are eliminated and ResumeScoreChecker flags weak resumes."""
+        from backend.app.models.resume import EducationItem, ExperienceItem, ResumeData
+        from backend.app.services.generator_chain import generator_chain
+        from backend.app.services.resume_score_checker import resume_score_checker
+
+        noisy_resume = ResumeData(
+            name="Jordan Lee",
+            title="Frontend Engineer",
+            location="Amsterdam",
+            email="jordan@example.com",
+            linkedin="https://linkedin.com/in/jordan-lee",
+            summary="Highly skilled Frontend Engineer with 7+ years of experience building dynamic web platforms.",
+            experience=[
+                ExperienceItem(
+                    role="Senior Frontend Engineer",
+                    company="Acme Cloud",
+                    period="2023 - Present",
+                    location="Amsterdam",
+                    highlights=[
+                        "Architected scalable React frontend architectures using React Hooks and TypeScript.",
+                        "Architected an AI-powered RAG solution using LangChain for monitoring insights.",
+                        "Architected and led migration of enterprise portal from Angular v15 to v20.",
+                        "Architected a tenant-aware CSP engine with dynamic frame-src policies.",
+                    ],
+                )
+            ],
+            education=[EducationItem(degree="M.Sc. Computer Science", institution="Delft University", period="2015-2017")],
+            skills={"frontendArchitecture": ["Angular", "React", "TypeScript", "Playwright"]},
+        )
+
+        # 1. Strict scorer catches repetition (4x Architected), clichés ('highly skilled', 'dynamic'), and 0% metrics
+        raw_audit = resume_score_checker.audit(noisy_resume)
+        self.assertLess(raw_audit["dimensions"]["measurable_results"]["score"], 35)
+        self.assertLess(raw_audit["dimensions"]["word_choice"]["score"], 85)
+        self.assertLess(raw_audit["dimensions"]["summary_statement"]["score"], 95)
+        joined_recs = " ".join(raw_audit["recommendations"]).lower()
+        self.assertIn("architected", joined_recs)
+        self.assertIn("highly skilled", joined_recs)
+        self.assertIn("lack numbers/metrics", joined_recs)
+
+        # 2. GeneratorChain scrubber & verb diversifier fix repetition and clichés without fabricating metrics
+        cleaned_summary = generator_chain._scrub_cliches_and_typos(noisy_resume.summary)
+        self.assertNotIn("highly skilled", cleaned_summary.lower())
+        self.assertNotIn("dynamic", cleaned_summary.lower())
+
+        exps_copy = [noisy_resume.experience[0].model_copy(deep=True)]
+        swapped = generator_chain._diversify_bullet_openers(exps_copy)
+        self.assertGreaterEqual(swapped, 3)
+        openers = [h.split()[0].lower() for h in exps_copy[0].highlights]
+        self.assertEqual(len(openers), len(set(openers)))
+        for h in exps_copy[0].highlights:
+            self.assertNotIn("dynamic", h.lower())
 
 
 if __name__ == "__main__":

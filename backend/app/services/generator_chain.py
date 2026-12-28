@@ -13,9 +13,6 @@ import os
 import re
 import time
 from datetime import datetime
-import os
-import re
-from datetime import datetime
 from typing import Any, AsyncGenerator, Dict, List, Optional, Set, Tuple
 
 from backend.app.models.resume import (
@@ -114,6 +111,113 @@ class GeneratorChain:
             r"\b(?:INR|LPA|CTC)\b",
         ],
     }
+
+    _VERB_SYNONYM_POOLS: Dict[str, List[str]] = {
+        "architected": ["Engineered", "Designed", "Built", "Spearheaded", "Established", "Modernized", "Structured"],
+        "led": ["Spearheaded", "Directed", "Drove", "Orchestrated", "Championed", "Owned"],
+        "developed": ["Engineered", "Built", "Implemented", "Delivered", "Crafted", "Programmed"],
+        "designed": ["Architected", "Crafted", "Built", "Structured", "Formulated", "Shaped"],
+        "built": ["Engineered", "Created", "Implemented", "Delivered", "Established", "Structured"],
+        "delivered": ["Shipped", "Executed", "Released", "Built", "Engineered", "Completed"],
+        "implemented": ["Built", "Engineered", "Delivered", "Integrated", "Deployed", "Rolled out"],
+        "created": ["Built", "Engineered", "Crafted", "Established", "Designed", "Formulated"],
+        "managed": ["Directed", "Orchestrated", "Coordinated", "Led", "Governed", "Supervised"],
+        "spearheaded": ["Led", "Championed", "Pioneered", "Drove", "Orchestrated", "Directed"],
+        "engineered": ["Built", "Architected", "Implemented", "Developed", "Designed", "Delivered"],
+        "established": ["Standardized", "Defined", "Built", "Formalized", "Instituted", "Launched"],
+    }
+
+    _CLICHE_PATTERNS: List[Tuple[str, str]] = [
+        (r"^(?:highly\s+skilled|accomplished|results-driven|detail-oriented|versatile|passionate|dynamic)\s+", ""),
+        (r"\bproven\s+track\s+record\s+of\b", "demonstrated experience"),
+        (r"\bproven\s+track\s+record\b", "verified track record"),
+        (r"\badept\s+at\b", "experienced in"),
+        (r"\bpassionate\s+about\b", "focused on"),
+        (r"\bresults-driven\b", "outcome-focused"),
+        (r"\bhighly\s+skilled\b", "experienced"),
+        (r"\bdetail-oriented\b", "rigorous"),
+        (r"\bdynamic\s+frame-src\b", "tenant-scoped runtime frame-src"),
+        (r"\bdynamic\b", "adaptive"),
+        (r"\bworld-class\b", "enterprise-grade"),
+        (r"\bself-starter\b", "autonomous contributor"),
+        (r"\bcollge\b", "College"),
+        (r"\bteh\b", "the"),
+    ]
+
+    @classmethod
+    def _scrub_cliches_and_typos(cls, text: str) -> str:
+        """Removes Resume-Worded-flagged buzzwords/clichés and unambiguous typos while keeping facts intact."""
+        cleaned = re.sub(r"\s+", " ", (text or "").strip())
+        if not cleaned:
+            return cleaned
+        for pat, rep in cls._CLICHE_PATTERNS:
+            cleaned = re.sub(pat, rep, cleaned, flags=re.IGNORECASE)
+        cleaned = re.sub(r"\s+", " ", cleaned).strip(" ,;")
+        if cleaned:
+            cleaned = cleaned[0].upper() + cleaned[1:]
+        return cleaned
+
+    @classmethod
+    def _diversify_bullet_openers(cls, experience: List[ExperienceItem]) -> int:
+        """
+        Ensures no opening action verb repeats excessively across experience bullets
+        (max 1x per company, max 2x globally across the resume) without altering factual claims.
+        """
+        global_counts: Dict[str, int] = {}
+        rephrased_count = 0
+
+        for exp in experience:
+            company_counts: Dict[str, int] = {}
+            new_highlights: List[str] = []
+            for h in exp.highlights or []:
+                text = cls._scrub_cliches_and_typos(h)
+                if not text:
+                    continue
+                m = re.match(r"^([A-Za-z]+)\b(.*)$", text)
+                if not m:
+                    new_highlights.append(text)
+                    continue
+
+                first_word = m.group(1)
+                fw_low = first_word.lower()
+                rest = m.group(2)
+
+                c_count = company_counts.get(fw_low, 0)
+                g_count = global_counts.get(fw_low, 0)
+
+                if (c_count >= 1 or g_count >= 2) and fw_low in cls._VERB_SYNONYM_POOLS:
+                    # Choose first synonym not already used in this company and minimally used globally
+                    candidates = cls._VERB_SYNONYM_POOLS[fw_low]
+                    chosen = None
+                    # Avoid awkward "Spearheaded and led" if rest already starts with "and led"
+                    rest_low = rest.lstrip().lower()
+                    for cand in candidates:
+                        c_low = cand.lower()
+                        if company_counts.get(c_low, 0) == 0 and global_counts.get(c_low, 0) < 2:
+                            if rest_low.startswith("and " + c_low):
+                                continue
+                            chosen = cand
+                            break
+                    if not chosen:
+                        chosen = min(candidates, key=lambda c: (company_counts.get(c.lower(), 0), global_counts.get(c.lower(), 0)))
+                    if chosen:
+                        if fw_low == "architected" and rest_low.startswith("and led "):
+                            chosen = "Spearheaded"
+                            rest = rest_low.replace("and led ", " ", 1) if rest.lstrip().lower().startswith("and led ") else rest
+                            # Preserve original casing of rest after "and led"
+                            rest = re.sub(r"^\s+and\s+led\b", "", rest, flags=re.IGNORECASE)
+                        text = f"{chosen}{rest}"
+                        fw_low = chosen.lower()
+                        rephrased_count += 1
+
+                company_counts[fw_low] = company_counts.get(fw_low, 0) + 1
+                global_counts[fw_low] = global_counts.get(fw_low, 0) + 1
+                if not text.endswith((".", "!", "?")):
+                    text += "."
+                new_highlights.append(text)
+            exp.highlights = new_highlights
+
+        return rephrased_count
 
     def __init__(self):
         pass
@@ -2224,24 +2328,22 @@ class GeneratorChain:
 
         if is_mismatch:
             role_display = truthful_title
-            transferable_note = f" Candidate focus: {notes}." if notes else ""
+            transferable_note = f" Target focus: {notes}." if notes else ""
             if doc_type == "cv":
                 tailored_summary = (
-                    f"Versatile {role_display} {years_phrase} engineering leadership architecting resilient, high-scale "
-                    f"systems and modern platforms{company_phrase}. Renowned for engineering agility, rigorous systems thinking, "
-                    f"and rapid mastery of new paradigms. Proven record modernizing enterprise architectures, driving CI/CD optimizations, "
-                    f"and delivering scalable software solutions across distributed international teams.{transferable_note}"
+                    f"{role_display} {years_phrase} hands-on systems engineering and platform modernization{company_phrase}. "
+                    f"Experienced refactoring enterprise architectures, optimizing CI/CD release velocity, "
+                    f"and shipping production software across distributed international squads.{transferable_note}"
                 )
             else:
                 tailored_summary = (
-                    f"Accomplished {role_display} {years_phrase} deep expertise in software architecture, enterprise systems, "
-                    f"and high-performance engineering. Known for technical agility, strict code quality, and proven capacity "
-                    f"to adapt core architectural principles to complex technical challenges{company_phrase}.{transferable_note}"
+                    f"{role_display} {years_phrase} experience delivering enterprise web architectures and high-reliability software systems{company_phrase}. "
+                    f"Known for disciplined code quality, automated testing pyramids, and transferring core architectural principles to complex technical domains.{transferable_note}"
                 )
         else:
-            top_matches = ", ".join(audit.direct_matches[:4]) if audit.direct_matches else "Scalable Architecture and Engineering Excellence"
+            top_matches = ", ".join(audit.direct_matches[:4]) if audit.direct_matches else "Scalable Architecture & Modern Web Platforms"
             achievements = self._extract_candidate_achievements(base, audit, max_items=2)
-            achieve_phrase = f" Proven track record: {'; '.join(achievements)}." if achievements else ""
+            achieve_phrase = f" Measurable impact: {'; '.join(achievements)}." if achievements else ""
             collab_scope = self._get_candidate_collaboration_scope(base)
 
             has_lead = any(w in target_role.lower() for w in ["lead", "architect", "staff", "principal"])
@@ -2254,35 +2356,33 @@ class GeneratorChain:
             if doc_type == "cv":
                 company_target = f" targeting {company}'s platform ecosystem" if company else ""
                 tailored_summary = (
-                    f"Accomplished {summary_role} {years_phrase} engineering experience designing "
-                    f"high-performance, reliable, and accessible enterprise software platforms{leadership_phrase}{viz_phrase}{target_alignment_clause}{company_target}. "
-                    f"Deep technical mastery across {top_matches}.{achieve_phrase} "
-                    f"Substantial experience collaborating with {collab_scope}. "
-                    f"Adept at technical governance, cross-functional mentoring, and executing production-grade architecture."
+                    f"{summary_role} ({years_exp}) specializing in {top_matches} — designing "
+                    f"accessible, reliable enterprise software platforms{leadership_phrase}{viz_phrase}{target_alignment_clause}{company_target}."
+                    f"{achieve_phrase} Experienced partnering with {collab_scope} on engineering governance, mentoring, and production delivery."
                 )
             elif target_region == "us":
                 tailored_summary = (
-                    f"High-impact {summary_role} {years_phrase} proven track record shipping scalable web applications "
-                    f"and driving measurable engineering outcomes{leadership_phrase}{viz_phrase}{target_alignment_clause}{company_phrase}. "
-                    f"Core stack: {top_matches}.{achieve_phrase} Built for high ownership, fast iteration, and production reliability."
+                    f"{summary_role} ({years_exp}) shipping scalable web applications across {top_matches}"
+                    f"{leadership_phrase}{viz_phrase}{target_alignment_clause}{company_phrase}."
+                    f"{achieve_phrase} Built for high ownership, rapid iteration, and measurable production reliability."
                 )
             elif target_region == "europe":
                 tailored_summary = (
-                    f"Detail-oriented {summary_role} {years_phrase} experience crafting maintainable, accessible, and well-tested "
-                    f"enterprise web architectures{leadership_phrase}{viz_phrase}{target_alignment_clause}{company_phrase}. "
-                    f"Core expertise in {top_matches}.{achieve_phrase} Proven collaborating closely with {collab_scope} on clean, sustainable codebases."
+                    f"{summary_role} ({years_exp}) crafting maintainable, accessible, and well-tested {top_matches} web architectures"
+                    f"{leadership_phrase}{viz_phrase}{target_alignment_clause}{company_phrase}."
+                    f"{achieve_phrase} Experienced collaborating with {collab_scope} on sustainable, modular codebases."
                 )
             elif target_region == "india":
                 tailored_summary = (
-                    f"Accomplished {summary_role} {years_phrase} hands-on technical leadership architecting enterprise-scale platforms, "
-                    f"major framework modernizations, and modular UI systems{leadership_phrase}{viz_phrase}{target_alignment_clause}{company_phrase}. "
-                    f"Deep mastery across {top_matches}.{achieve_phrase} Experienced mentoring teams and governing end-to-end production delivery."
+                    f"{summary_role} ({years_exp}) leading enterprise-scale {top_matches} modernizations and modular UI architectures"
+                    f"{leadership_phrase}{viz_phrase}{target_alignment_clause}{company_phrase}."
+                    f"{achieve_phrase} Experienced mentoring engineering squads and owning end-to-end production releases."
                 )
             else:
                 tailored_summary = (
-                    f"Accomplished {summary_role} {years_phrase} proven track record designing and architecting "
-                    f"high-scale enterprise applications{leadership_phrase}{viz_phrase}{target_alignment_clause}. Deep specialization in {top_matches}.{achieve_phrase} "
-                    f"Adept at technical governance, driving system architecture, and delivering high-performance user experiences{company_phrase}."
+                    f"{summary_role} ({years_exp}) building enterprise-scale {top_matches} web platforms"
+                    f"{leadership_phrase}{viz_phrase}{target_alignment_clause}{company_phrase}."
+                    f"{achieve_phrase} Focused on modular frontend architecture, automated testing quality, and fast user experiences."
                 )
 
         # Re-prioritize skills and enrich with inherent matches from JD
@@ -2450,6 +2550,9 @@ class GeneratorChain:
         if doc_type == "cv":
             why_company = self._compose_why_company(company, company_research, formatted_role, base)
             why_fit = self._compose_why_fit(company, formatted_role, base, audit)
+
+        self._diversify_bullet_openers(new_experience)
+        tailored_summary = self._scrub_cliches_and_typos(tailored_summary)
 
         return ResumeData(
             name=base.name,
@@ -2908,8 +3011,8 @@ class GeneratorChain:
                     "1. ZERO HALLUCINATION: Keep 100% of the candidate's factual claims, technologies, metrics, and scope. "
                     "NEVER invent percentages, numbers, tools, or outcomes not present in the draft.\n"
                     "2. Start with a strong past-tense (or present-tense if ongoing) engineering action verb "
-                    "(e.g., Architected, Spearheaded, Engineered, Optimized, Designed, Led, Implemented).\n"
-                    "3. Keep it concise (1-2 lines max, ~15-35 words), grammatical, and end with a period.\n"
+                    "(e.g., Spearheaded, Engineered, Modernized, Automated, Standardized, Optimized, Designed, Led, Implemented). NEVER use cliché buzzwords like 'dynamic', 'robust', 'world-class', or 'highly skilled'.\n"
+                    "3. Keep it crisp (1-2 lines max, ~14-28 words), preserve EVERY metric/number from the draft, and end with a period.\n"
                     "4. Output ONLY the rewritten bullet text—NO leading '-', '•', quotes, markdown, or explanation."
                 )
                 context_parts = []
@@ -3469,9 +3572,9 @@ class GeneratorChain:
                 sys_msg = (
                     "You are an Executive Technical Resume Editor. Reformat and tighten ONE company work section so it is crisp, scannable, non-verbose, and grammatically consistent.\n"
                     "STRICT RULES:\n"
-                    "1. ZERO HALLUCINATION: Use ONLY tools, percentages, metrics, and facts present in the source highlights.\n"
+                    "1. ZERO HALLUCINATION: Use ONLY tools, percentages, metrics, and facts present in the source highlights — NEVER drop verified numbers or invent fake metrics.\n"
                     "2. Remove redundant overlap and wordy filler tails; aim for 12-24 words per bullet.\n"
-                    "3. Start every bullet with a strong engineering verb (Led, Architected, Engineered, Designed, Established, Optimized, Built) and end with a period.\n"
+                    "3. VARY ACTION VERBS & BAN CLICHÉS: NEVER start more than ONE bullet with the same verb (vary across Spearheaded, Engineered, Modernized, Automated, Standardized, Published, Delivered, Built, Optimized). NEVER use 'dynamic', 'robust', 'highly skilled', 'accomplished', or 'results-driven'. End each bullet with a period.\n"
                     "4. Also extract 'technologies' (ONLY concrete frameworks, languages, libraries, or cloud platforms mentioned in source highlights — NEVER security policies, architecture patterns, or methodology concepts like CSP, RAG, OOP, Agile, or Lazy Loading).\n"
                     "5. Return ONLY JSON: {\"scope\": \"...\", \"highlights\": [\"...\"], \"technologies\": [\"...\"]}"
                 )
@@ -3523,6 +3626,17 @@ class GeneratorChain:
             )
             if sv_res.get("valid_stack"):
                 suggested_techs = sv_res["valid_stack"]
+
+        # Apply shared verb-diversity and cliché scrubbing across formatted highlights
+        temp_exp = ExperienceItem(
+            role=role or "Engineer",
+            company=company or "Organization",
+            period=period or "",
+            highlights=list(formatted_highlights),
+        )
+        self._diversify_bullet_openers([temp_exp])
+        formatted_highlights = temp_exp.highlights
+        formatted_scope = self._scrub_cliches_and_typos(formatted_scope)
 
         # 4. Build explicit before/after diff rows for user confirmation UI
         diff_items: List[Dict[str, str]] = []
@@ -3680,9 +3794,9 @@ class GeneratorChain:
                 "1. SOURCE OF TRUTH AS ULTIMATE FACTUAL FOUNDATION: The verified candidate Source of Truth JSON contains everything factually known about the candidate. "
                 "NEVER invent new employers, change employment dates, fabricate metrics, add unverified degrees, or claim tools absent from Source of Truth.\n"
                 f"2. {title_invariance_rule}"
-                "3. FLUID 'summary' & 'tagline' REPHRASING: Rephrase and tweak 'tagline' (<=80 chars) and 'summary' (2–3 crisp, impactful sentences, ~40–60 words) so they match the target job's terminology, priorities, and regional tone—never repeat phrases between 'tagline' and 'summary' or copy the base summary verbatim.\n"
+                "3. FLUID 'summary' & 'tagline' REPHRASING: Rephrase 'tagline' (<=80 chars) and 'summary' (2–3 crisp, impactful sentences, ~40–60 words) so they open directly with the candidate's title, years of experience, core JD-aligned stack, and strongest verified measurable outcome. NEVER copy the base summary verbatim, NEVER repeat phrases between 'tagline' and 'summary', and NEVER use banned buzzwords/clichés ('highly skilled', 'accomplished', 'results-driven', 'detail-oriented', 'passionate', 'dynamic', 'versatile', 'adept at', 'proven track record', 'synergy', 'world-class', 'robust').\n"
                 "4. INHERENT DOMAIN COMPETENCIES: Incorporate foundational industry competencies and terminology inherent to the candidate's verified background when requested by the JD (HTML5, CSS3, JavaScript ES6+, AJAX, JSON, RESTful Web Services, Unit Testing, Agile/Scrum, CI/CD, Design Patterns, Data Structures, High Performance & Scalability).\n"
-                "5. FLUID EXPERIENCE REPHRASING ('experience' & 'highlights'): Include ALL verified employers. Use each employer's 'highlights', 'skill_descriptions', and 'technologies' as factual raw material, and FLUIDLY rephrase, tweak wording, and merge repetitive bullets (~12–24 words each, strong verb + tech + verified metric) so every bullet reads naturally for this exact role and regional hiring style. Prioritize JD-requested React, Angular, TypeScript, AI/RAG, testing, and architecture bullets.\n"
+                "5. ACTION-VERB VARIETY & QUANTIFIED REPHRASING ('experience' & 'highlights'): Include ALL verified employers. Use each employer's 'highlights', 'skill_descriptions', and 'technologies' as factual raw material, and FLUIDLY rephrase, tweak wording, and merge repetitive bullets (~12–24 words each, unique strong verb + tech + verified metric). STRICT RULE: NEVER start more than ONE bullet in the same employer (or more than two across the whole resume) with the same opening verb (rotate across Spearheaded, Engineered, Modernized, Automated, Standardized, Published, Scaled, Delivered, Built, Optimized). Preserve EVERY verified percentage, count, latency, and scale metric from Source of Truth. Prioritize JD-requested React, Angular, TypeScript, AI/RAG, testing, and architecture bullets.\n"
                 "6. DYNAMIC SKILL REARRANGEMENT ('skills'): Preserve verified candidate skills, and ACTIVELY REARRANGE BOTH category order and the order of skills within each category so the exact stack/skills asked by this JD appear FIRST (while keeping existing category structure clean without creating a redundant flat 'Technical Skills' copy).\n"
                 "7. 'education' MANDATE: You MUST PRESERVE all verified degrees and educational institutions from the candidate base profile. DO NOT omit or return an empty 'education' array under any circumstances.\n"
                 f"{one_page_directive}"
@@ -4644,6 +4758,11 @@ class GeneratorChain:
         if resolved_company and resolved_company.strip().lower() in ("target company", "target organization", "unspecified", "unknown", "n/a"):
             resolved_company = None
         generated.target_company = resolved_company
+
+        generated.summary = self._scrub_cliches_and_typos(generated.summary or "")
+        if generated.tagline:
+            generated.tagline = self._scrub_cliches_and_typos(generated.tagline)
+        self._diversify_bullet_openers(generated.experience)
 
         audit_items.append(
             AlignmentAuditItem(

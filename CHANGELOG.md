@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.0.3] - 2026-12-28
+
+### Improved
+- **ATS Word Choice, Verb Diversity & Cliché Prevention:** Added automatic opening-verb diversification (preventing repeated openers like `Architected` 4x across bullets), buzzword/cliché scrubbing (`highly skilled`, `accomplished`, `dynamic`, `results-driven`, `passionate`, `detail-oriented`), impact-first summary openers, and tighter LLM prompt mandates without inventing metrics.
+- **Honest Resume Score Checker Calibration:** Upgraded `ResumeScoreChecker` to catch repeated opening verbs, résumé clichés, unquantified bullet gaps with concrete examples, and JD keyword gaps rather than inflating scores.
+
 ## [1.0.2] - 2026-12-28
 
 ### Fixed

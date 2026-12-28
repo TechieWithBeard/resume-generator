@@ -1,7 +1,7 @@
 {
   "name": "resume-architect-desktop",
   "productName": "Resume Architect",
-  "version": "1.0.2",
+  "version": "1.0.3",
   "description": "Local-First AI Resume & CV Architect Desktop App with Local Ollama Orchestration and Encrypted Credential Vault",
   "author": "TechieWithBeard <hello@techiewithbeard.com>",
   "homepage": "https://github.com/TechieWithBeard/resume-generator",

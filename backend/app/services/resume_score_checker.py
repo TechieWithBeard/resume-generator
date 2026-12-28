@@ -52,6 +52,13 @@ class ResumeScoreChecker:
         re.IGNORECASE,
     )
 
+    BUZZWORD_CLICHES = [
+        "highly skilled", "accomplished", "results-driven", "detail-oriented",
+        "passionate", "dynamic", "versatile", "adept at", "proven track record",
+        "world-class", "synergy", "go-getter", "hardworking", "self-starter",
+        "thought leader", "team player",
+    ]
+
     METRIC_REGEXES = [
         re.compile(r"\b\d+(?:\.\d+)?%"),                             # 25%, 99.9%
         re.compile(r"\b\d+[-–]\d+%"),                                # 25–35%
@@ -60,6 +67,7 @@ class ResumeScoreChecker:
         re.compile(r"\$\s*\d+"),                                     # $100k
         re.compile(r"\b\d+\.\d+/\d+\b"),                             # 4.6/5
         re.compile(r"\b\d+\+?\s*years\b", re.IGNORECASE),            # 7+ years
+        re.compile(r"\b\d+(?:\.\d+)?x\b", re.IGNORECASE),            # 2x, 3.5x
     ]
 
     @classmethod
@@ -167,8 +175,13 @@ class ResumeScoreChecker:
         elif any(term in role_lower for term in ["architect", "lead"]):
             expected_keywords.update(["architecture", "nx", "testing", "governance"])
 
-        # Candidate keywords
+        # Candidate keywords + full text corpus
         candidate_skills: Set[str] = set()
+        candidate_corpus = " ".join(
+            [resume.title or "", resume.tagline or "", resume.summary or ""]
+            + [h for exp in resume.experience for h in exp.highlights]
+            + [s for s_list in (resume.skills or {}).values() for s in s_list]
+        ).lower()
         for s_list in (resume.skills or {}).values():
             for s in s_list:
                 candidate_skills.add(s.lower().strip())
@@ -178,14 +191,34 @@ class ResumeScoreChecker:
                     if kw in h.lower():
                         candidate_skills.add(kw)
 
-        matched = [kw for kw in expected_keywords if kw in candidate_skills]
+        # Also check JD-specific tech terms if job_description is supplied
+        jd_missing: List[str] = []
+        if job_description and job_description.strip():
+            jd_low = job_description.lower()
+            jd_vocab = [
+                "angular", "react", "typescript", "javascript", "nx", "ngrx", "redux",
+                "playwright", "cypress", "jest", "karma", "jasmine", "html", "css", "scss",
+                "ci/cd", "docker", "azure", "aws", "rest", "graphql", "webpack", "vite",
+                "accessibility", "wcag", "performance", "testing", "unit testing", "microfrontends",
+            ]
+            for term in jd_vocab:
+                if re.search(rf"\b{re.escape(term)}\b", jd_low):
+                    expected_keywords.add(term)
+                    if re.search(rf"\b{re.escape(term)}\b", candidate_corpus):
+                        candidate_skills.add(term)
+                    elif term not in jd_missing:
+                        jd_missing.append(term)
+
+        matched = [kw for kw in expected_keywords if kw in candidate_skills or kw in candidate_corpus]
         coverage_pct = int((len(matched) / len(expected_keywords)) * 100) if expected_keywords else 100
-        score = min(100, max(75, coverage_pct + 15))
+        score = min(100, max(65, coverage_pct + 12))
 
         feedback = [
             f"Target role '{role}' mapped to {len(matched)}/{len(expected_keywords)} core domain competencies.",
-            f"Directly verified skills: {', '.join(matched[:5]).title()}.",
+            f"Directly verified skills: {', '.join(sorted(matched)[:5]).title()}.",
         ]
+        if jd_missing:
+            feedback.append(f"Missing JD keywords to surface if verified: {', '.join(jd_missing[:6])}.")
 
         return {
             "title": "Customization & Keyword Targeting",
@@ -286,6 +319,13 @@ class ResumeScoreChecker:
         if has_title:
             feedback.append("Clearly identifies core professional title and engineering specialization.")
 
+        cliches_in_summary = [c for c in cls.BUZZWORD_CLICHES if re.search(rf"\b{re.escape(c)}\b", summary, re.I)]
+        if cliches_in_summary:
+            score -= min(24, len(cliches_in_summary) * 12)
+            feedback.append(
+                f"Avoid cliché/buzzword summary phrasing ({', '.join(cliches_in_summary[:3])}); open directly with role, years, and concrete impact."
+            )
+
         if has_pronoun:
             score -= 15
             feedback.append("Omit personal pronouns ('I', 'my', 'we') from summary statement.")
@@ -315,19 +355,33 @@ class ResumeScoreChecker:
             }
 
         quantified_bullets = 0
+        unquantified_examples: List[str] = []
         for h in all_highlights:
             has_metric = any(rgx.search(h) for rgx in cls.METRIC_REGEXES)
             if has_metric:
                 quantified_bullets += 1
+            else:
+                unquantified_examples.append(h)
 
         pct_quantified = int((quantified_bullets / len(all_highlights)) * 100)
-        # 80%+ quantified is an industry A+
-        score = 100 if pct_quantified >= 80 else min(95, max(50, pct_quantified + 20))
+        if pct_quantified >= 80:
+            score = 100
+        elif pct_quantified >= 60:
+            score = min(94, pct_quantified + 15)
+        elif pct_quantified >= 40:
+            score = min(79, pct_quantified + 18)
+        else:
+            score = max(20, pct_quantified + 15)
 
         feedback = [
             f"{quantified_bullets} of {len(all_highlights)} bullet points ({pct_quantified}%) contain concrete measurable achievements.",
-            "Features quantified scale metrics (e.g. 25–35% speedup, 99.9% reliability, 15k+ users).",
         ]
+        if quantified_bullets >= 3 and pct_quantified >= 50:
+            feedback.append("Features strong quantified scale metrics across experience highlights.")
+        elif unquantified_examples:
+            feedback.append(
+                f"{len(unquantified_examples)} bullet(s) lack numbers/metrics (e.g., \"{unquantified_examples[0][:70]}...\") — add %, latency, or user/team scale in Source of Truth."
+            )
 
         return {
             "title": "Measurable Results & Quantified Impact",
@@ -347,6 +401,7 @@ class ResumeScoreChecker:
         pronoun_violations = []
         weak_fillers = []
         action_verbs_used: Set[str] = set()
+        verb_counts: Dict[str, int] = {}
         bullets_with_action_verb = 0
 
         for h in all_highlights:
@@ -359,16 +414,32 @@ class ResumeScoreChecker:
             first_word = re.match(r"^[A-Za-z]+", h)
             if first_word:
                 fw = first_word.group(0).lower()
+                verb_counts[fw] = verb_counts.get(fw, 0) + 1
                 if fw in cls.STRONG_ACTION_VERBS:
                     action_verbs_used.add(fw)
                     bullets_with_action_verb += 1
 
-        deductions = (len(pronoun_violations) * 20) + (len(weak_fillers) * 15)
+        # Detect repeated opening verbs (e.g. 'Architected' opening 4 of 13 bullets or >2x in one role)
+        repeated_verbs = [
+            (v, c) for v, c in verb_counts.items()
+            if (c >= 3 and (c / max(1, len(all_highlights))) >= 0.22) or c >= 4
+        ]
+
+        # Detect buzzwords & clichés across summary + highlights
+        full_text = " ".join([resume.summary or ""] + all_highlights)
+        cliches_found = [c for c in cls.BUZZWORD_CLICHES if re.search(rf"\b{re.escape(c)}\b", full_text, re.I)]
+
+        deductions = (
+            (len(pronoun_violations) * 20)
+            + (len(weak_fillers) * 15)
+            + (len(repeated_verbs) * 12)
+            + (min(20, len(cliches_found) * 10) if cliches_found else 0)
+        )
         verb_rate = (bullets_with_action_verb / len(all_highlights)) if all_highlights else 1.0
         if verb_rate < 0.7:
             deductions += 15
 
-        score = max(50, 100 - deductions)
+        score = max(40, 100 - deductions)
 
         feedback = []
         if pronoun_violations:
@@ -380,6 +451,13 @@ class ResumeScoreChecker:
             feedback.append(f"Found {len(weak_fillers)} passive/filler phrase(s) (e.g. 'responsible for', 'helped with').")
         else:
             feedback.append("Zero passive filler phrases detected.")
+
+        if repeated_verbs:
+            rep_str = ", ".join(f"'{v.title()}' ({c}x)" for v, c in repeated_verbs)
+            feedback.append(f"Repetition: opening verb(s) {rep_str} repeat too often — vary action verbs across bullets.")
+
+        if cliches_found:
+            feedback.append(f"Buzzwords & clichés detected ({', '.join(cliches_found[:4])}) — replace with measurable technical outcomes.")
 
         feedback.append(f"Employs {len(action_verbs_used)} distinct senior action verbs (e.g. {', '.join(list(action_verbs_used)[:4]).title()}).")
 
