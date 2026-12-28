@@ -1,6 +1,6 @@
-# Technical Architecture Specification: AI-Powered Resume Generator
+# Technical Architecture Specification: Resume Architect (`v1.0.4`)
 
-This document provides the authoritative engineering specification for the **AI-Powered Resume Generator**, designed to meet enterprise standards for modularity, privacy, anti-hallucination compliance, and high-performance real-time streaming.
+This document provides the engineering specification for **Resume Architect**, covering the Electron desktop shell + bundled PyInstaller ASGI engine, Angular Signals web UI, multi-agent LangChain orchestration, zero-hallucination verification, anti-AI-cliché/ATS alignment, and local security hardening.
 
 ---
 
@@ -8,51 +8,50 @@ This document provides the authoritative engineering specification for the **AI-
 
 ```mermaid
 graph TB
-    subgraph Client ["Frontend: Modern Angular (Signals)"]
-        UI[Workspace Dashboard]
-        JI[Job Input Component]
-        HITL[HITL Mismatch Resolution Modal]
-        SC[Real-Time Decision Stream Console]
-        RP[Interactive ATS Resume Preview]
-        BRM[Base Resume Editor Modal]
-        SD[Provider Config Drawer]
-        Svc[ResumeGeneratorService]
-        
-        UI --> JI
-        UI --> HITL
-        UI --> SC
-        UI --> RP
-        UI --> BRM
-        UI --> SD
-        JI & HITL & SC & RP & BRM & SD <--> Svc
+    subgraph DesktopShell ["Electron Desktop Shell (desktop/main.js)"]
+        EW[Sandboxed BrowserWindow + contextIsolation]
+        HDR[Inject CSPRNG X-App-Token Header]
+        SC[PyInstaller Sidecar Manager 127.0.0.1]
     end
 
-    subgraph NetworkBoundary ["HTTP / REST / SSE Boundary"]
-        REST[REST Endpoints: /api/resume, /api/templates, /api/template/config, /api/resume/score]
+    subgraph Client ["Frontend: Angular 22 (Signals)"]
+        UI[Resume Studio]
+        SOT[Source of Truth Page]
+        JF[Job Finder Page]
+        OBS[Observability & Audit Page]
+        HITL[HITL Mismatch Modal]
+        SD[Per-Agent Config Drawer]
+        Svc[ResumeGeneratorService]
+        UI & SOT & JF & OBS & HITL & SD <--> Svc
+    end
+
+    subgraph NetworkBoundary ["Loopback HTTP / REST / SSE Boundary"]
+        REST[REST Endpoints: /api/resume/*, /api/templates*, /api/jobs/*, /api/agents/*, /api/observability/*, /api/updates/check, /api/security/audit]
         PRE[Preflight Check: POST /api/generate/preflight]
         SSE[SSE Stream Endpoint: POST /api/generate/stream]
     end
 
     subgraph Server ["Backend: Python ASGI Engine"]
-        API[FastAPI / ASGI App Router]
-        Extractor[LinkedIn Scraper & Parser]
-        Store[Resume Store & In-Memory Cache]
-        Renderer[Jinja2 / String Template Engine]
+        API[ASGI App Router + Loopback CORS + X-App-Token Guard]
+        Store[Resume Store & History Store]
+        Vault[Credential Vault PBKDF2 + Encrypt-then-MAC]
+        Renderer[ATS Template Engine]
         ScoreChecker[9-Dimension Resume Score Checker]
+        Screen[Content Screening Agent]
+        WebRes[Browser & Web Research Tool]
         
-        subgraph LangChainCore ["LangChain Orchestration Pipeline"]
-            P0[Stage 0: Preflight Competency & Gap Audit]
-            P1[Stage 1: Job Spec Deconstruction & Web Intelligence]
-            P2[Stage 2: Competency & Transferable Skills Audit]
-            P3[Stage 3: Constrained Synthesis with Candidate Guidance]
-            P4[Stage 4: 7-Check Programmatic Anti-Hallucination Gate]
+        subgraph LangChainCore ["LangChain Multi-Agent Pipeline"]
+            P0[Stage 0: Preflight & Regional Tone Detection]
+            P1[Stage 1: Job Deconstruction & Company Research]
+            P2[Stage 2: Synthesis + Anti-AI-Slop Verb/Cliché Scrub]
+            P3[Stage 3: 7-Check Verifier + Stack Validator Agent]
         end
         
-        subgraph LLMAdapters ["LLM Provider Abstraction Layer"]
-            OllamaAdapter[Ollama Adapter - Local Llama3 / Mistral]
-            OpenAIAdapter[OpenAI Adapter - GPT-4o / GPT-4o-mini]
-            HFAdapter[Hugging Face Endpoint Adapter]
-            HeuristicEngine[Offline Intelligent Heuristic Engine]
+        subgraph LLMAdapters ["LLM Provider Layer"]
+            OllamaAdapter[Local Ollama Discovery & Streaming]
+            OpenAIAdapter[OpenAI Adapter]
+            HFAdapter[Hugging Face Adapter]
+            HeuristicEngine[Offline Heuristic Fallback]
         end
     end
 
@@ -77,68 +76,50 @@ graph TB
 
 ```
 resume-generator/
-├── .vscode/
-│   ├── launch.json                # VS Code launch & compound debug configurations
-│   ├── tasks.json                 # VS Code tasks (run full stack, build, test, docker)
-│   ├── settings.json              # Python, Tailwind CSS, and editor configurations
-│   └── extensions.json            # Recommended extensions (Python, Angular, Tailwind)
+├── .github/workflows/
+│   ├── ci.yml                     # SemVer, security, Python & Playwright E2E CI
+│   └── desktop-release.yml        # Tag-triggered macOS/Windows/Linux desktop builds + GitHub Release
+├── desktop/
+│   ├── build/                     # App icons (icon.png, icon.icns, icon.ico)
+│   ├── main.js                    # Hardened Electron launcher & sidecar manager
+│   ├── preload.js                 # Minimal contextBridge desktop metadata API
+│   └── package.json               # electron-builder config (.dmg, .exe, .AppImage, .deb)
+├── scripts/
+│   ├── bump-version.sh            # Synchronizes VERSION, package*.json & CHANGELOG.md
+│   └── verify-and-package.sh      # Full release gate & unpacked bundle verifier
 ├── docs/
 │   ├── ADR.md                     # Architecture Decision Records
 │   ├── ARCHITECTURE.md            # System Architecture Specification (this document)
 │   └── IMPLEMENTATION_PLAN.md     # Implementation Blueprint & Verification Matrix
 ├── backend/
 │   ├── app/
-│   │   ├── __init__.py
-│   │   ├── main.py                # ASGI application entrypoint & routing
-│   │   ├── models/
-│   │   │   ├── __init__.py
-│   │   │   └── resume.py          # Pydantic schemas: Resume, JobInput, StreamEvents
+│   │   ├── main.py                # ASGI router, loopback CORS & X-App-Token guard
+│   │   ├── models/resume.py       # Pydantic schemas
+│   │   ├── evals/                 # Checkpoints, benchmark dataset & evaluator
 │   │   └── services/
-│   │       ├── __init__.py
-│   │       ├── linkedin_extractor.py # Web scraper & structured job extractor
-│   │       ├── resume_store.py       # Base resume loader & persistent manager
-│   │       ├── template_engine.py    # Predefined ATS HTML templates & print styles
-│   │       └── generator_chain.py    # LangChain multi-stage reasoning & anti-hallucination guard
-│   ├── data/
-│   │   ├── sample_resume.json        # Generic anonymized sample resume (shipped with package)
-│   │   └── default_base_resume.json  # Initialized base resume for local user
-│   ├── tests/
-│   │   ├── __init__.py
-│   │   ├── test_backend.py           # Unit tests (models, templates, anti-hallucination)
-│   │   └── test_e2e.py               # E2E integration tests (ASGI routes & SSE streams)
-│   ├── requirements.txt
-│   └── run.py
-├── frontend/
-│   ├── src/
-│   │   ├── app/
-│   │   │   ├── models/
-│   │   │   │   └── resume.models.ts  # TypeScript schemas
-│   │   │   ├── services/
-│   │   │   │   └── resume-generator.service.ts # Signals state store & SSE reader
-│   │   │   ├── shared/components/    # Reusable UI primitives
-│   │   │   │   ├── badge/            # BadgeComponent (.ts, .html, .scss)
-│   │   │   │   ├── card/             # CardComponent (.ts, .html, .scss)
-│   │   │   │   └── modal/            # ModalComponent (.ts, .html, .scss)
-│   │   │   ├── components/           # Feature components (.ts, .html, .scss)
-│   │   │   │   ├── header/
-│   │   │   │   ├── job-input/
-│   │   │   │   ├── stream-console/
-│   │   │   │   ├── resume-preview/
-│   │   │   │   ├── base-resume-modal/
-│   │   │   │   └── settings-drawer/
-│   │   │   ├── app.ts, app.html, app.scss
-│   │   ├── index.html
-│   │   ├── main.ts
-│   │   └── styles.scss               # Tailwind CSS directives & global styling
-│   ├── tailwind.config.js
-│   ├── postcss.config.js
-│   ├── package.json
-│   └── angular.json
-├── Dockerfile                     # Multi-stage container build
-├── docker-compose.yml             # Single-command environment spin-up
-├── start.sh                       # Local development startup script
-├── .gitignore                     # Prevents personal PII leakage
-└── README.md                      # Open-source package documentation
+│   │       ├── agent_config.py        # Per-agent config & local Ollama discovery/pull
+│   │       ├── app_paths.py           # Packaged vs dev path resolution & security audit
+│   │       ├── browser_research.py    # Playwright/Chrome web research + I/O trace
+│   │       ├── company_research.py    # Live company intelligence synthesis
+│   │       ├── content_screening.py   # Profanity & NSFW screening agent
+│   │       ├── credential_vault.py    # PBKDF2 + Encrypt-then-MAC (0600) secrets store
+│   │       ├── generator_chain.py     # Multi-agent alignment, verb diversity & anti-slop
+│   │       ├── job_automation_agent.py# UI-navigating job extractor with guardrails
+│   │       ├── job_sources.py         # Pluggable job portal registry & SSRF filter
+│   │       ├── linkedin_extractor.py  # Job URL parser
+│   │       ├── resume_parser.py       # Multi-format PDF/DOCX/TXT/JSON ingestion
+│   │       ├── resume_score_checker.py# 9-dimension ATS & cliché auditor
+│   │       ├── resume_store.py        # Base resume, history & template config store
+│   │       ├── stack_validator.py     # LLM tech-stack vs concept validator agent
+│   │       ├── template_engine.py     # ATS-clean HTML/CSS templates & print stylesheets
+│   │       ├── token_observability.py # Token consumption ledger & latency tracker
+│   │       └── update_checker.py      # SemVer GitHub Releases update checker
+│   └── tests/                     # Unit, parser, template config, customizer & eval tests
+├── frontend/src/app/
+│   ├── components/                # resume-preview, source-of-truth-page, job-finder-page, observability-page, template-config-modal, settings-drawer, history-modal, git-diff-viewer, job-input, stream-console, header
+│   └── e2e/                       # Playwright end-to-end tests
+├── VERSION                        # Canonical SemVer version
+└── CHANGELOG.md                   # Keep a Changelog history
 ```
 
 ---
@@ -216,20 +197,35 @@ def _verify_anti_hallucination(self, base_resume: ResumeData, generated: ResumeD
 ### HTTP REST Endpoints
 | Method | Path | Request Body | Response | Description |
 |---|---|---|---|---|
-| `POST` | `/api/generate/preflight` | `JobInput` | `PreflightReport` | Fast preflight audit detecting role/competency gaps & triggering HITL dialog |
-| `POST` | `/api/generate/stream` | `JobInput` | `text/event-stream` | Real-time SSE decision streaming & tailored resume synthesis |
-| `GET` | `/api/resume/base` | None | `ResumeData` | Retrieves candidate Ground Truth profile |
-| `PUT` | `/api/resume/base` | `ResumeData` | `{"status": "ok"}` | Persists updated Ground Truth profile |
-| `POST` | `/api/resume/upload` | `{"file_content": str, "filename": str}` | `ResumeData` | Ingests PDF/DOCX/TXT/JSON into Ground Truth profile |
-| `GET` | `/api/resume/score` | None | `ScoreCard` | Audits candidate ground truth against 9-dimension rubric |
-| `POST` | `/api/resume/score` | `{"resume": ResumeData, "target_role": str}` | `ScoreCard` | Audits tailored resume against specific role |
-| `GET` | `/api/template/config` | None | `TemplateConfig` | Retrieves saved visual styling & design tokens |
-| `PUT` | `/api/template/config` | `TemplateConfig` | `{"status": "ok"}` | Updates and persists custom styling preferences |
-| `POST` | `/api/template/config/reset` | None | `TemplateConfig` | Resets styling preferences to default |
-| `POST` | `/api/render` | `{"resume": ResumeData, "template_id": str}` | `{"html": str}` | Renders printable ATS HTML with injected design tokens |
-| `GET` | `/api/evals/cases` | None | `List[EvalCaseSummary]` | Lists all 6 evaluation benchmark cases |
-| `POST` | `/api/evals/run` | `{"case_id": Optional[str], "provider": str}` | `EvalSuiteReport` | Executes benchmark evaluation and audits all 5 checkpoints |
-| `GET` | `/api/evals/latest` | None | `EvalSuiteReport` | Retrieves latest cached evaluation benchmark report |
+| `GET` | `/api/health` | None | `HealthReport` | Server version, auth status & available AI providers |
+| `GET` | `/api/updates/check` | `?force=1` optional | `UpdateInfo` | Checks GitHub Releases via SemVer against bundled `VERSION` |
+| `GET` | `/api/security/audit` | None | `SecurityAudit` | Audits loopback bind, `X-App-Token`, `0600` vault, SSRF, screening & anti-bot |
+| `GET` / `PUT` | `/api/agents/config` | `AgentConfig` (`PUT`) | `AgentConfig` | Manages per-agent model overrides & vaulted provider secrets |
+| `GET` | `/api/models/local` | None | `LocalModels` | Discovers local Ollama models |
+| `POST` | `/api/models/pull` | `{"model": str}` | `PullStatus` | Pulls an Ollama model locally |
+| `POST` | `/api/generate/preflight` | `JobInput` | `PreflightReport` | Fast preflight competency & gap audit |
+| `POST` | `/api/generate/stream` | `StreamRequest` | `text/event-stream` | SSE reasoning stream + tailored resume/CV synthesis |
+| `POST` | `/api/generate/hiring-note` | `JobInput` | `{"note": str}` | Generates 140–200 word hiring team message |
+| `GET` / `PUT` | `/api/resume/base` | `ResumeData` (`PUT`) | `ResumeData` | Reads/persists candidate Source of Truth |
+| `POST` | `/api/resume/reset` | None | `ResumeData` | Resets Source of Truth cleanly |
+| `POST` | `/api/resume/upload` | `{"file_content": str, "filename": str}` | `ResumeData` | Ingests PDF/DOCX/TXT/JSON into Source of Truth |
+| `POST` | `/api/resume/rephrase-bullet` | `{"text": str, ...}` | `RephraseResult` | Rephrases single bullet cleanly |
+| `POST` | `/api/resume/format-company` | `CompanySectionPayload` | `DiffResult` | Rewrites a company block with explicit before/after diff confirmation |
+| `POST` | `/api/resume/skill-components` | `{"skill": str, ...}` | `SkillComponents` | Typo check + web-informed ATS sub-skill extraction |
+| `GET` / `POST` | `/api/resume/score` | Optional `ResumeData` | `ScoreCard` | 9-dimension ATS & anti-AI-cliché scorecard |
+| `GET` / `PUT` | `/api/template/config` | `TemplateConfig` (`PUT`) | `TemplateConfig` | Reads/saves styling preferences |
+| `GET` | `/api/templates` | None | `TemplatesList` | Lists `modern`, `executive`, `compact`, `cv_executive` |
+| `POST` | `/api/render` | `RenderRequest` | `{"html": str}` | Renders ATS-clean printable HTML |
+| `POST` | `/api/extract/linkedin` | `{"url": str}` | `ExtractedJob` | Extracts JD & company from job URL |
+| `GET` / `POST` / `DELETE` | `/api/jobs/sources` | Source payload | `JobSources` | Lists/registers/removes custom job portals (with SSRF validation) |
+| `GET` / `POST` / `DELETE` | `/api/jobs/credentials` | Credential payload | `VaultSummary` | Manages encrypted portal credentials (never exposes raw passwords) |
+| `POST` | `/api/jobs/search` | `SearchQuery` | `JobResults` | Runs pluggable portal search + UI navigation |
+| `POST` | `/api/jobs/extract` | `{"url": str, ...}` | `ExtractedJob` | Extracts full JD (halts on CAPTCHA/2FA) |
+| `POST` | `/api/research/browser` | `{"query": str}` | `ResearchTrace` | Runs live browser/web research with screening |
+| `GET` / `DELETE` | `/api/observability/tokens` | None | `TokenLedger` | Returns or clears token usage & Web I/O telemetry |
+| `GET` / `POST` / `DELETE` | `/api/history` | Entry payload | `HistoryEntries` | Lists/saves/deletes past tailored resumes |
+| `GET` / `POST` | `/api/evals/cases` & `/run` | Eval request | `EvalSuiteReport` | Lists cases and executes 5-checkpoint benchmarks |
+| `GET` | `/api/evals/latest` | None | `EvalSuiteReport` | Returns cached evaluation benchmark report |
 
 ### Streaming Protocol (Server-Sent Events)
 Streaming endpoint: `POST /api/generate/stream`  

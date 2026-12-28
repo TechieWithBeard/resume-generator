@@ -55,13 +55,13 @@ This document contains the execution plan for building the AI-Powered Resume Gen
 - Source of Truth viewer/editor modal (`src/app/components/base-resume-modal/`).
 - LLM provider settings drawer (`src/app/components/settings-drawer/`).
 
-### Phase 4: Packaging & Launch Orchestration
-- Multi-stage `Dockerfile` and `docker-compose.yml`.
-- Convenient launch script (`start.sh`).
-- `.gitignore` ensuring private personal resumes are excluded from commits.
-- Comprehensive `README.md` with setup and usage instructions.
+### Phase 4: Desktop Packaging, Security Hardening & CI/CD (Complete)
+- Electron desktop shell (`desktop/main.js`, `desktop/preload.js`) + PyInstaller standalone backend binary (`resume-architect-engine`).
+- App icons (`desktop/build/icon.png`, `icon.icns`, `icon.ico`), macOS `.dmg` `Applications` drag layout, loopback binding, per-launch CSPRNG `X-App-Token`, and encrypted `credential_vault.py`.
+- Cross-platform GitHub Actions pipelines (`.github/workflows/ci.yml`, `.github/workflows/desktop-release.yml`), SemVer tooling (`scripts/bump-version.sh`, `scripts/verify-and-package.sh`), and GitHub Releases update checker (`update_checker.py`).
+- Multi-stage `Dockerfile` and `docker-compose.yml` for containerized web runs.
 
-### Phase 5: Verification & End-to-End Testing
-- Automated test runs.
-- End-to-end flow testing (Input -> Stream -> Audit -> Render -> Export).
-- Walkthrough documentation (`walkthrough.md`).
+### Phase 5: Anti-AI-Slop Alignment, Agents, Observability & E2E Testing (Complete)
+- Multi-agent configuration (`agent_config.py`), LLM Stack Validator (`stack_validator.py`), Content Screening (`content_screening.py`), Browser/Web Research (`browser_research.py`), Pluggable Job Finder (`job_sources.py`, `job_automation_agent.py`), and Token Observability (`token_observability.py`).
+- Anti-AI-cliché sanitizer, verb-diversity engine, regional tone shaping, ATS-clean template rendering (`v1.0.4`), and 5-checkpoint eval suite (`backend/app/evals/`).
+- Automated backend unittest suite + Playwright frontend E2E tests (`frontend/e2e/`).

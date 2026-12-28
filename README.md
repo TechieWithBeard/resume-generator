@@ -1,14 +1,15 @@
-# AI-Powered Full-Fledged Resume & CV Generator
+# Resume Architect — AI Resume & CV Desktop & Web Platform
 
+[![Version](https://img.shields.io/badge/Version-1.0.4-0284c7.svg)](CHANGELOG.md)
+[![Desktop](https://img.shields.io/badge/Desktop-Electron%20%2B%20macOS%20%7C%20Win%20%7C%20Linux-0f172a.svg)](desktop/package.json)
 [![Angular](https://img.shields.io/badge/Angular-22-dd0031.svg?logo=angular)](https://angular.dev)
 [![Signals](https://img.shields.io/badge/State-Signals-purple.svg)](https://angular.dev/guide/signals)
 [![Python](https://img.shields.io/badge/Python-3.9%2B-blue.svg?logo=python)](https://python.org)
 [![LangChain](https://img.shields.io/badge/AI-LangChain-1c3c3c.svg)](https://langchain.com)
-[![Streaming](https://img.shields.io/badge/Stream-SSE-0284c7.svg)](https://developer.mozilla.org/en-US/docs/Web/API/Server-sent_events)
 [![Evals](https://img.shields.io/badge/Evals-100%25%20Pass%20Rate-brightgreen.svg)](backend/app/evals)
 [![License](https://img.shields.io/badge/License-MIT-green.svg)](LICENSE)
 
-An end-to-end, production-grade AI Resume & CV Platform that tailors candidate profiles to target job descriptions and company intelligence in real time. Designed with a strict **Zero-Hallucination Ground Truth Invariant**, an **ATS-Tested 2-Column Layout** with a strict **1–2 page hard cap**, and a built-in **9-Dimension Resume Score Checker** evaluating resumes against industry-standard ATS quality rubrics.
+A local-first, security-hardened **Desktop & Web Platform** (`v1.0.4`) for tailoring authentic ATS resumes and strategic CVs against real job descriptions. Engineered with a **Zero-Hallucination Ground Truth Invariant**, **Anti-AI-Cliché & Participial-Slop Sanitizers**, **ATS-Clean Typography**, **Regional Hiring Tone Shaping**, a **9-Dimension Resume Score Checker**, and **Multi-Agent Local Ollama Orchestration**.
 
 <p align="center">
   <img src="docs/app_screenshot.png" alt="AI Resume & CV Platform Interface" width="100%" />
@@ -18,18 +19,15 @@ An end-to-end, production-grade AI Resume & CV Platform that tailors candidate p
 
 ## 🌟 Key Highlights
 
-- **Human-in-the-Loop (HITL) Mismatch Workflow**: Fast preflight evaluation (`POST /api/generate/preflight`) detects severe competency mismatches ($<40\%$ match or extensive unverified requirements) without artificial score inflation. Prompts candidates with an interactive modal to choose an alignment strategy (`Transferable Skills` vs. `Strict Factual`) or update their Source of Truth before synthesis begins.
-- **Check 7: Strict Skills Non-Fabrication Gate**: Deterministic anti-hallucination verification scans every skill in `generated.skills` against candidate ground truth (`skills`, `experience`, `projects`, `certifications`, `raw_text`, `summary`) and automatically purges any ungrounded technical competencies (e.g. FreeRTOS, Swift, Go, Kubernetes if not in source).
-- **Strict 1–2 Page Hard Cap (No 30+ Page Overflow)**: Engineered 2-column layout (matching Enhancv / NovoResume) that compresses vertical height by ~45%, keeping resumes strictly within 1 to 2 pages with vector-sharp print boundaries.
-- **Built-in 9-Dimension Resume Score Checker**: Automated ATS quality audit evaluating Customization, Spelling & Grammar, Summary Statement, Measurable Results, Word Choice, Formatting, Optimal Length, Contact Info, and Comprehensiveness.
-- **Zero-Hallucination Ground Truth Invariant**: Programmatic verification guarantees 100% invariance for past employers, job titles, employment dates, degrees, academic institutions, and technical skills.
-- **Dual-Mode Output (Resume vs. Strategic CV)**:
-  - **ATS Resume**: High-density, quantified metric-rich experience bullets tailored to job requirements.
-  - **Curriculum Vitae & Statement of Strategic Alignment**: 1–2 page executive letter articulating motivation and strategic fit backed by real-time company research.
-- **Company Research Intelligence**: Integrates real-time web search (DuckDuckGo / Tavily via LangChain) to discover company culture, engineering values, and tech stack nuances.
-- **Anti-Recruitment-Noise Guardrail**: Explicit filter strips out HR boilerplate, hiring process timelines ("call with recruiter 30 mins", "technical review at office", etc.) from both research and generated documents.
-- **Git-Style Diff Viewer**: Interactive side-by-side or inline diff viewer highlighting exactly which bullet points and skills were customized.
-- **Automated Evaluation Suite with 5 Checkpoints & 6 Benchmarks**: Continuous evaluation engine with automated scoring across Truth Invariance, Noise Elimination, Competency Alignment, ATS Formatting, and Company Research Intelligence across 6 diverse real-world and adversarial test scenarios.
+- **Cross-Platform Desktop App & Update Alerts (`v1.0.4`)**: Packaged Electron shell (`contextIsolation: true`, `sandbox: true`, `nodeIntegration: false`) with a bundled PyInstaller ASGI sidecar (`127.0.0.1` loopback-only), per-launch CSPRNG `X-App-Token` API protection, and automated GitHub Releases update detection (`GET /api/updates/check`).
+- **Anti-AI-Cliché & ATS-Clean Generation (`v1.0.4`)**: Automatically diversifies repeated opening action verbs (preventing `Architected` / `Spearheaded` repetition), strips vague metric-less AI participial tails (`, ensuring...`, `, driving...`), scrubs buzzword clichés (`highly skilled`, `dynamic`, `results-driven`, `robust`, `seamless`, `leveraged`, `cutting-edge`, prose `—` em-dashes), omits date/location/contact emojis from DOM text for clean Workday/Greenhouse parsing, and renders readable profile URLs.
+- **Regional Tone Profiling**: Auto-detects target hiring geography (`US`, `Europe`, `India`, `Global`) from the job description with live web-lookup fallback and HITL confirmation when ambiguous, adapting summary and bullet framing without altering verified facts.
+- **Dedicated Source of Truth Studio (`/source-of-truth`)**: Interactive skill typo confirmation + live Chrome/web-backed technical sub-skill autofill, AI single-bullet rephraser (`✦`), and AI Company Section Formatter returning before/after diffs for explicit confirmation.
+- **Pluggable Job Finder Automation (`/job-finder`)**: Searches configurable job portals and company career sites with AI UI navigation, scores roles against your Source of Truth, extracts full JDs straight into tailoring, stores portal credentials in a PBKDF2 + Encrypt-then-MAC vault (`0600`), enforces HTTPS-only SSRF blocking, and halts cleanly on CAPTCHA/2FA challenges.
+- **Per-Agent Config, Token Observability & Content Screening (`/observability`)**: Configure local Ollama models and individual agents (`resume_strategist`, `stack_validator`, `content_screening`, `web_research`, `job_navigator`), track per-operation token usage + Chrome/web I/O traces, and screen all outputs through the mandatory `ContentScreeningAgent`.
+- **Strict 1-Page Toggle & 1–2 Page Control**: Optional **Strict 1-Page Limit** condenses overflowing bullets via verified AI/deterministic tightening while preserving metrics and employer completeness.
+- **Human-in-the-Loop (HITL) Mismatch Workflow & Check 7**: Fast preflight (`POST /api/generate/preflight`) detects severe competency gaps ($<40\%$) without score inflation; Check 7 purges ungrounded skills against Ground Truth (`skills`, `experience`, `projects`, `certifications`, `raw_text`, `summary`).
+- **Dual-Mode Output, Git Diff Viewer & 5-Checkpoint Eval Suite**: Supports **Targeted Resume** and **Strategic CV** (`why_company` / `why_fit` + live company research), inline diff highlighting, and 6 benchmark cases across 5 evaluation checkpoints.
 
 ---
 
@@ -72,15 +70,15 @@ The built-in audit engine ([backend/app/services/resume_score_checker.py](backen
 
 | # | Dimension | Audit Criteria & Standards | Base Score |
 |---|:---|:---|:---:|
-| 1 | **Customization** | Target role alignment, essential keywords & skills matching, zero keyword stuffing | **100** |
+| 1 | **Customization** | Dynamic JD keyword & target role matching, zero keyword stuffing | **100** |
 | 2 | **Spelling & Grammar** | 0 spelling errors/typos, consistent terminal punctuation (`.`), tense harmony | **100** |
-| 3 | **Summary Statement** | Executive headline, years of experience ($7+$), core technical competencies | **100** |
-| 4 | **Measurable Results** | Concrete metrics ($\%$, numbers, scale, hours saved) across $\ge 80\%$ of bullets | **100** |
-| 5 | **Word Choice** | $25+$ senior action verbs (`spearheaded`, `architected`), 0 personal pronouns, 0 passive filler | **100** |
-| 6 | **Formatting** | Clean visual dividers, ATS semantic markup, pill badges, scannable two-column structure | **100** |
-| 7 | **Optimal Length** | Strict 1–2 page hard cap (400–1,200 words), zero runaway multi-page spill | **100** |
-| 8 | **Contact Information** | $\ge 4$ contact vectors verified (Phone, Email, LinkedIn, GitHub, Location) | **100** |
-| 9 | **Comprehensiveness** | All 6 core pillars complete: Contact, Summary, Experience, Skills, Education, Certs | **100** |
+| 3 | **Summary Statement** | Impact-first opening (role, years, core stack), 0 cliché phrases, 0 pronouns | **100** |
+| 4 | **Measurable Results** | Uninflated quantification rate ($\ge 80\%$ bullets with verified numbers, flagging unquantified bullets) | **100** |
+| 5 | **Word Choice** | Grounded engineering verbs (`built`, `cut`, `shipped`, `migrated`), 0 repeated openers, 0 AI-cliché/participial-slop patterns, 0 prose em-dash overuse | **100** |
+| 6 | **Formatting** | Clean dividers, scannable left-aligned typography (flags `text-align: justify`), `@media print`, zero `📅`/`📍` date/location emojis | **100** |
+| 7 | **Optimal Length** | Strict 1–2 page hard cap (`400–1,200` words), zero runaway spill | **100** |
+| 8 | **Contact Information** | $\ge 3$ contact channels verified (Phone, Email, LinkedIn/GitHub/Portfolio, Location) | **100** |
+| 9 | **Comprehensiveness** | Core pillars complete: Contact, Summary, Experience, Skills + Education/Certs | **100** |
 | — | **OVERALL SCORE** | **Grade: A+ (ATS Masterpiece)** | **100 / 100** |
 
 ### API Endpoints for Resume Scoring:
@@ -93,43 +91,34 @@ The built-in audit engine ([backend/app/services/resume_score_checker.py](backen
 
 ```
 +-----------------------------------------------------------------------------------------------+
-|  ✓ ATS-tested template • built to parse more cleanly                                          |
-|                                                                                               |
 |  ALEX MERCER                                                                                  |
 |  Senior Frontend Engineer                                                                     |
-|  📞 +1 (555) 019-2834  ✉ alex.mercer.dev@example.com  💻 https://github.com/alex-mercer  📍 San Francisco, CA |
+|  +1 (555) 019-2834  |  alex.mercer.dev@example.com  |  github.com/alex-mercer  |  San Francisco, CA |
 +-----------------------------------------------------------------------------------------------+
 |  LEFT COLUMN (~62%)                                 |  RIGHT COLUMN (~38%)                    |
 |                                                     |                                         |
 |  EXPERIENCE                                         |  SUMMARY                                |
 |  ----------                                         |  -------                                |
-|  Senior Frontend Engineer                           |  Senior Frontend Engineer • Enterprise  |
-|  CloudForge Systems                                 |  Architecture • Angular, React & Type... |
-|  📅 03/2025 - Present  📍 San Francisco, CA         |  Accomplished Senior Frontend Engineer  |
-|  • Client: Meridian Industrial                     |  with 7+ years of proven track record...|
-|  • Spearheaded enterprise Angular migration from... |                                         |
-|  • Architected & restructured enterprise Nx monorepo|  TRAINING / COURSES                     |
-|  • Engineered modular shared UI component library...|  ------------------                     |
-|  • Established multi-tier testing strategy (85%+)...|  Enterprise Cloud Architecture          |
-|  • Standardized modular frontend architecture (40%).|  Cloud Native Institute                 |
-|  • Partnered across 3+ distributed squads (99.9%)...|                                         |
-|  • Accelerated sprint delivery velocity by 25%...   |  SKILLS                                 |
-|                                                     |  ------                                 |
-|  Frontend Specialist                                |  [ Angular ] [ TypeScript ] [ Signals ] |
-|  MetroGrid Logistics                                |  [ Nx ] [ React ] [ HTML ] [ CSS ]      |
-|  📅 03/2022 - 03/2025  📍 Austin, TX               |  [ SCSS ] [ Design Systems ] [ NgRx ]   |
-|  • Spearheaded incremental migration (v14+)...      |  [ Playwright ] [ Cypress ] [ Jest ]... |
-|  • Architected centralized NgRx store (35% drop)... |                                         |
-|  • Published 10+ internal npm libraries (15 hrs)... |  CERTIFICATIONS                         |
-|  • Engineered cross-platform apps (15k users)...    |  --------------                         |
-|  • Automated logistics validation workflows (20 hrs)|  Enterprise Architecture Masterclass    |
-|                                                     |  Frontend Guild (2024)                  |
-|  KEY PROJECTS & ARCHITECTURE                        |                                         |
-|  ---------------------------                        |  EDUCATION                              |
-|  Enterprise Angular Modernization & Signals         |  ---------                              |
-|  Angular 20, Signals, TypeScript, RxJS              |  Master of Computer Applications        |
-|  📅 2025                                            |  Pacific State University               |
-|  • Led large-scale migration to Angular 20...       |  📅 2016 – 2018                         |
+|  Senior Frontend Engineer                           |  Senior Frontend Engineer • Angular,    |
+|  CloudForge Systems                                 |  React & TypeScript                     |
+|  03/2025 - Present • San Francisco, CA              |  Senior Frontend Engineer (7+ years)    |
+|  Key Stack: Angular • TypeScript • Nx • Playwright  |  building accessible enterprise web...  |
+|  • Led enterprise Angular upgrade from v15 to v20.. |                                         |
+|  • Restructured Nx monorepo, cutting CI times 25%.. |  SKILLS                                 |
+|  • Built modular UI library, reducing duplication...|  ------                                 |
+|  • Standardized Playwright regression suite (85%+).. |  [ Angular ] [ TypeScript ] [ Signals ] |
+|  • Reduced onboarding ramp-up time by 40%...        |  [ Nx ] [ React ] [ HTML ] [ CSS ]      |
+|  • Cut sprint release failures to 99.9% uptime...   |  [ NgRx ] [ Playwright ] [ Cypress ]... |
+|                                                     |                                         |
+|  Frontend Specialist                                |  CERTIFICATIONS                         |
+|  MetroGrid Logistics                                |  --------------                         |
+|  03/2022 - 03/2025 • Austin, TX                     |  Enterprise Architecture Masterclass    |
+|  • Migrated legacy AngularJS modules (30% faster).. |  Frontend Guild (2024)                  |
+|  • Built centralized NgRx store (35% fewer bugs)... |                                         |
+|  • Published 10+ internal npm packages (15 hrs)...  |  EDUCATION                              |
+|  • Shipped cross-platform apps (15k+ users)...      |  ---------                              |
+|  • Automated workflows, saving ~20 hrs weekly...    |  Master of Computer Applications        |
+|                                                     |  Pacific State University (2016 – 2018) |
 +-----------------------------------------------------------------------------------------------+
 ```
 
@@ -199,9 +188,21 @@ Template Studio provides instant one-click presets for common customizations:
 
 ---
 
-## 🚀 Quickstart: Run in 1 Command
+## 🚀 Quickstart
 
-Anyone can clone this repository and run the full stack with **one command**. Everything needed to run locally—including the AI model, local server, and frontend—is configured automatically.
+### Option 0: Native Desktop App (macOS, Windows, Linux)
+
+Download pre-built installers (`.dmg` for Apple Silicon/Intel macOS, `.exe` for Windows, `.AppImage`/`.deb` for Linux) from [GitHub Releases](https://github.com/TechieWithBeard/resume-generator/releases):
+
+- **macOS (Unsigned Open-Source Build):** Mount the `.dmg`, drag **Resume Architect.app** into **Applications**, then clear Gatekeeper quarantine once in Terminal:
+  ```bash
+  xattr -cr "/Applications/Resume Architect.app"
+  codesign --force --deep --sign - "/Applications/Resume Architect.app"
+  ```
+- **Local Verification & Desktop Build Script:**
+  ```bash
+  ./scripts/verify-and-package.sh
+  ```
 
 ### Option A: Docker (Zero-Config, Self-Contained Ollama & Model Puller)
 
@@ -339,9 +340,9 @@ python backend/run_evals.py --format markdown
    - *Check 3 (Timelines)*: 100% invariance for employment date spans.
    - *Check 4 (Personal Identity)*: Name, phone, email, and location preserved verbatim.
    - *Check 5 (Skills Non-Fabrication Gate)*: Asserts that zero synthetic technical competencies are added to the candidate's skill taxonomy.
-2. **Noise Elimination Checkpoint**: Flags and fails if any recruitment process boilerplate, phone screen duration, or interview schedules leak into generated documents.
+2. **Noise Elimination & Anti-AI-Slop Checkpoint**: Fails if recruitment boilerplate (phone screens, interview schedules), excessive AI buzzwords, or metric-less participial-tail clusters leak into generated text.
 3. **Competency Alignment Checkpoint**: Asserts that core skills from the target job are woven naturally into verified achievements without keyword stuffing.
-4. **ATS & Template Formatting Checkpoint**: Asserts semantic HTML, visual dividers, proper `@page` margins, and incorporates the 9-Dimension Resume Score audit.
+4. **ATS & Template Formatting Checkpoint**: Asserts semantic HTML, clean left-aligned typography (no `text-align: justify`), zero `📅`/`📍` emojis in date/location markup, `@page` / `@media print` margins, and enforces the 9-Dimension Score Checker gate.
 5. **Company Research Intelligence Checkpoint**: Validates authentic strategic alignment, company mission research, and executive rationale in CV mode.
 
 ---

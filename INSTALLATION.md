@@ -1,10 +1,29 @@
-# 🚀 Installation & Running Guide
+# 🚀 Installation & Running Guide (`v1.0.4`)
 
-This guide describes how to run the **AI-Powered Resume & CV Generator** on any machine (macOS, Linux, Windows).
+This guide describes how to install and run **Resume Architect** natively as a desktop application or local web stack on **macOS, Windows, and Linux**.
 
 ---
 
-## ⚡ Option 1: Docker (Fastest & 100% Zero Configuration)
+## 🖥️ Option 0: Native Desktop Installer (Recommended)
+
+Pre-built installers are published automatically by GitHub Actions on every release tag (`vX.Y.Z`) at **[GitHub Releases](https://github.com/TechieWithBeard/resume-generator/releases)**:
+- **macOS (Apple Silicon `arm64` & Intel `x64`)**: `.dmg` or `.zip`
+- **Windows (`x64`)**: `.exe` NSIS installer
+- **Linux (`x64`)**: `.AppImage` or `.deb`
+- **Checksums**: Verified against `SHA256SUMS.txt`.
+
+### macOS First-Launch Instructions (Unsigned Open-Source Build)
+1. Open the downloaded `.dmg` and drag **Resume Architect.app** into **Applications** (do not launch directly from inside the mounted disk image).
+2. Clear the browser quarantine flag and apply a local ad-hoc signature once in Terminal:
+   ```bash
+   xattr -cr "/Applications/Resume Architect.app"
+   codesign --force --deep --sign - "/Applications/Resume Architect.app"
+   ```
+3. Launch **Resume Architect** from **Applications** or Spotlight. The app bundles the PyInstaller ASGI engine + Angular frontend locally, isolates user data under `~/Library/Application Support/ResumeArchitect`, and notifies you when newer versions ship on GitHub Releases (`GET /api/updates/check`).
+
+---
+
+## ⚡ Option 1: Docker (Zero Configuration Web Stack)
 
 With Docker, the entire stack—including **Ollama**, the **AI model (`llama3.2`)**, the **FastAPI backend**, and the **Angular 22 frontend**—is downloaded, configured, and started with **one command**.
 
@@ -81,9 +100,14 @@ cd resume-generator
 - Watch real-time streaming AI decisions as your achievements are realigned to job requirements!
 - **Strict Skills Non-Fabrication Gate (Check 7)** ensures ungrounded technical skills are never hallucinated.
 
+- Open **Settings Drawer (⚙️)** or **Observability (`/observability`)** to configure per-agent local Ollama models, inspect live security posture (`127.0.0.1` loopback, `X-App-Token`, `0600` encrypted vault), and audit token usage.
+- Select **Target Region** (`Auto`, `Global`, `US`, `Europe`, `India`) and optional **Strict 1-Page Limit** before generating.
+- Use **Source of Truth (`/source-of-truth`)** for skill typo validation + ATS sub-skill autofill, inline bullet rephrasing, and diff-confirmed company formatting.
+- Open **Job Finder (`/job-finder`)** to scan pluggable job boards against your Ground Truth profile.
+
 ### 4. Customize Styling & Export
-- Open **Template Studio** to toggle layouts, color palettes, fonts, density, or custom CSS.
-- Check the **9-Dimension Resume Score** to ensure your resume scores an **A+ (95–100%)**.
+- Open **🎨 Styling (Template Studio)** to toggle templates (`modern`, `executive`, `compact`, `cv_executive`), color palettes, fonts, density, or custom CSS.
+- Check the **9-Dimension Resume Score** (which flags repeated verbs, AI buzzwords, participial tails, unquantified bullets, and ATS formatting issues).
 - Click **"Download PDF"** for clean vector printing.
 
 ---
@@ -102,18 +126,24 @@ You can customize runtime behavior by creating a `.env` file in the root directo
 
 ---
 
-## 🧪 Running Verification Tests & Continuous Evals
+## 🧪 Running Verification Tests, Continuous Evals & Desktop Builds
 
-To verify that the entire backend engine, preflight guards, and evaluation benchmarks pass:
+To verify the backend tests, frontend Playwright suite, security gates, and local desktop package:
 
 ```bash
-# Run all 46 backend unit, E2E, and regression tests
+# Run full SemVer, security, backend unit/eval tests, frontend build & unpacked Electron check
+./scripts/verify-and-package.sh
+
+# Or run all Python unit, parser, template & eval tests directly
 PYTHONPATH=. python -m unittest discover -s backend/tests -p "test_*.py" -v
+
+# Run Frontend Playwright E2E suite
+npm run test:e2e --prefix frontend
 
 # Run 6-case evaluation benchmark suite across all 5 checkpoints
 python backend/run_evals.py --format terminal
 
-# Run evaluation suite unit tests
-python -m unittest backend/tests/test_evals.py -v
+# Bump SemVer cleanly across VERSION, package.json, lockfiles & CHANGELOG.md
+./scripts/bump-version.sh patch
 ```
 

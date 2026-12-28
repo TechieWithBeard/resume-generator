@@ -348,5 +348,72 @@ When a candidate attempts to generate a tailored resume or CV against a job desc
 - **Positive**: Preflight check executes in $< 15\text{ms}$ with zero external LLM latency or cost.
 - **Positive**: 100.0% evaluation pass rate maintained across all 6 benchmark scenarios.
 
+---
+
+## ADR-012: Hardened Electron Desktop Shell, Frozen Sidecar Resource Resolution & Encrypted Credential Vault
+
+### Status
+Accepted
+
+### Context
+Running the application purely as a local dev server required manual Python virtualenv setup and lacked OS-level isolation for external portal credentials and provider API keys. When packaging with `electron-builder` + PyInstaller (`--onefile`), the frozen Python sidecar runs with `sys.frozen = True` and `sys._MEIPASS` pointing to a temporary extraction directory rather than Electron's `Contents/Resources/` where `extraResources` (`frontend/dist/frontend/browser`, `backend/data`, `VERSION`) reside.
+
+### Decision
+1. **Hardened Electron Wrapper (`desktop/main.js`, `desktop/preload.js`)**:
+   - Enables `contextIsolation: true`, `sandbox: true`, `nodeIntegration: false`, and blocks non-HTTPS external navigations.
+   - Spawns the PyInstaller sidecar on a dynamically allocated loopback port (`127.0.0.1`), injecting a per-launch CSPRNG `RESUME_ARCHITECT_APP_TOKEN` verified on `/api/*` via `hmac.compare_digest`.
+2. **Bundled vs. Writable Path Separation (`backend/app/services/app_paths.py`)**:
+   - `get_bundled_root()` prioritizes `RESUME_ARCHITECT_RESOURCES_DIR`, then `Path(sys.executable).resolve().parent.parent`, then `Path.cwd()`, before falling back to `sys._MEIPASS`, guaranteeing Angular SPA & `VERSION` resolution inside signed/packaged `.app`, `.exe`, and `.AppImage` builds.
+   - `get_app_data_dir()` routes mutable stores (`my_resume.json`, `resume_history.json`, `agent_config.json`, `credential_vault.json`, telemetry) to standard OS user-data directories (`RESUME_ARCHITECT_DATA_DIR`).
+3. **Encrypted Credential Vault (`backend/app/services/credential_vault.py`)**:
+   - Encrypts job-portal logins and API keys using PBKDF2-HMAC-SHA256 + Encrypt-then-MAC with restrictive `0600` file permissions and strict non-disclosure in summary APIs.
+
+---
+
+## ADR-013: Multi-Agent Controls, Content Screening, Stack Validator & Token Observability
+
+### Status
+Accepted
+
+### Context
+Expanding the platform with automated skill component discovery, live Chrome/web research, Key Stack badges, and pluggable job-portal discovery introduced hallucination risks (abstract architecture terms appearing as tech stacks), untrusted web text exposure, and opaque LLM token spend.
+
+### Decision
+1. **Per-Agent Configuration (`backend/app/services/agent_config.py`)**: Users can discover/pull local Ollama models and configure five distinct agents (`resume_strategist`, `stack_validator`, `content_screening`, `web_research`, `job_navigator`).
+2. **LLM Stack Validator Agent (`stack_validator.py`)**: Dynamically distinguishes real tools/frameworks from methodology concepts/security policies via LLM + caching rather than fragile hardcoded blocklists.
+3. **Content Screening & Anti-Bot Guardrails (`content_screening.py`, `job_automation_agent.py`, `job_sources.py`)**: Screens all generated outputs and web extracts for profanity/NSFW content, enforces HTTPS-only SSRF private-IP filtering on custom job portals, and halts cleanly on CAPTCHA or 2FA gates.
+4. **Token & Web I/O Observability (`token_observability.py`)**: Records per-operation token usage, provider, duration, and browser search inputs/outputs exposed in `/observability`.
+
+---
+
+## ADR-014: Anti-AI-Cliché Human-Voice Alignment & 2025–2026 ATS Text-Extraction Compliance
+
+### Status
+Accepted (`v1.0.4`)
+
+### Context
+Modern ATS parsers (Workday, Greenhouse, Lever, iCIMS) and resume checkers (Resume Worded, Jobscan) penalize generated resumes containing LLM structural fingerprints (repeated action verbs like `Architected` 4x, ChatGPT verbs like `Spearheaded`/`Orchestrated`/`Pioneered`/`Leveraged`, buzzword clichés like `highly skilled`/`dynamic`/`robust`/`seamless`, metric-less participial filler clauses like `, ensuring optimal scalability`, and prose em-dashes `—`) as well as PDF extraction hazards (`📅`/`📍`/`✉`/`📞` emojis corrupting parsed dates/contacts, `text-align: justify` word-spacing artifacts, and masked profile links).
+
+### Decision
+1. **Generator Sanitizers & Prompt Alignment (`generator_chain.py`)**:
+   - Added `_strip_ai_participial_tails()` to remove unproven metric-less participial suffixes while strictly retaining quantified clauses (`cutting build times by 35%`).
+   - Added `_scrub_cliches_and_typos()` and overhauled `_diversify_bullet_openers()` to enforce per-company (`<=1x`) and global (`<=2x`) verb variety favoring grounded engineering verbs (`Built`, `Shipped`, `Cut`, `Reduced`, `Migrated`, `Refactored`, `Automated`, `Tested`).
+   - Updated regional tone profiles (`US`, `Europe`, `India`, `Global`), CV letters, and hiring notes to write direct, factual engineering prose.
+2. **ATS-Clean Template Rendering (`template_engine.py`)**:
+   - Stripped date/location/contact emojis (`📅`, `📍`, `✉`, `📞`, `☎`) from rendered metadata, exposed full profile URLs in `cv_executive` and certification anchors, switched `.letter-text` to `text-align: left`, improved muted text contrast (`#475569`), and ensured `@page` print CSS across all templates (`modern`, `executive`, `compact`, `cv_executive`).
+3. **Strict Calibration in Scorer & Eval Checkpoints (`resume_score_checker.py`, `checkpoints.py`)**:
+   - Expanded `STRONG_ACTION_VERBS` with plain engineering verbs and added penalties/checks for AI-slop verb clusters, participial-tail clusters, prose em-dash overuse, unquantified bullet ratios, `text-align: justify`, and raw date/location emojis across `NoiseEliminationCheckpoint` and `AtsFormattingCheckpoint`.
+
+---
+
+## ADR-015: Cross-Platform CI/CD Desktop Releases, SemVer Parity & Update Checker
+
+### Status
+Accepted
+
+### Decision
+- Unified versioning via canonical `VERSION`, `CHANGELOG.md`, `./scripts/bump-version.sh`, and `./scripts/verify-and-package.sh` enforced in both `.github/workflows/ci.yml` and `.github/workflows/desktop-release.yml`.
+- Tag pushes (`vX.Y.Z`) build macOS (`arm64`/`x64` `.dmg` & `.zip`), Windows (`.exe`), and Linux (`.AppImage` & `.deb`) installers with SHA-256 checksums on GitHub Releases, queried in-app via `backend/app/services/update_checker.py` (`GET /api/updates/check`).
+
 
 
